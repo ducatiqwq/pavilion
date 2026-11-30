@@ -1,0 +1,23 @@
+# Build artifacts
+build/
+*.o
+*.obj
+*.a
+*.so
+*.out
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+*.ninja
+.ninja_*
+
+# Generated uncompressed texture cache (rebuilt in ~2s by scripts/prepare_assets.py)
+assets/cache/
+
+# Editor / OS clutter
+.DS_Store
+__pycache__/
+*.pyc
+*.swp
+*~
