@@ -229,6 +229,7 @@ int main(int argc, char** argv) {
     std::string out_prefix = "results/out";
     bool save_pfm = false;
     bool custom_res = false;
+    bool custom_exposure = false;
     bool custom_lens = false;
     bool custom_focal = false;
     float override_lens = 0.0f;
@@ -247,7 +248,7 @@ int main(int argc, char** argv) {
         auto next_int = [&]() -> int { return (i + 1 < argc) ? std::stoi(argv[++i]) : 0; };
         auto next_flt = [&]() -> float { return (i + 1 < argc) ? std::stof(argv[++i]) : 0.0f; };
 
-        if (arg("--help") || arg("-h")) {
+        if (arg("--help") || arg("-h") || arg("--list-scenes")) {
             print_available_scenes();
             return 0;
         } else if (arg("--scene")) { scene_name = next_str(); }
@@ -311,7 +312,7 @@ int main(int argc, char** argv) {
         else if (arg("--normal-strength")) { sp.normal_strength = next_flt(); }
         else if (arg("--procedural-travertine")) { sp.procedural_travertine = true; }
         else if (arg("--no-trees")) { sp.load_trees = false; }
-        else if (arg("--exposure")) { cfg.exposure = next_flt(); }
+        else if (arg("--exposure")) { cfg.exposure = next_flt(); custom_exposure = true; }
         else if (arg("--clamp")) { cfg.firefly_clamp = next_flt(); }
         else if (arg("--tonemap")) {
             std::string v = next_str();
@@ -342,6 +343,9 @@ int main(int argc, char** argv) {
         cfg.width = scene.camera.width();
         cfg.height = scene.camera.height();
     }
+    if (!custom_exposure) {
+        cfg.exposure = scene.default_exposure;
+    }
     if (custom_lens || custom_focal) {
         scene.camera.set_dof(custom_lens ? override_lens : scene.camera.lens_radius(),
                              custom_focal ? override_focal : scene.camera.focal_distance());
@@ -361,13 +365,18 @@ int main(int argc, char** argv) {
     Image img;
     RenderStats rs = PathTracer::render(scene, cfg, img);
 
-    std::string png_path = out_prefix + ".png";
+    // Strip trailing .png if user already included it
+    std::string stem = out_prefix;
+    if (stem.size() >= 4 && stem.substr(stem.size() - 4) == ".png") {
+        stem = stem.substr(0, stem.size() - 4);
+    }
+    std::string png_path = stem + ".png";
     if (!img.save_png(png_path, cfg.exposure, cfg.tonemap)) {
         std::cerr << "[pavilion_pt] Failed to write PNG: " << png_path << "\n";
         return 1;
     }
     if (save_pfm) {
-        img.save_pfm(out_prefix + ".pfm");
+        img.save_pfm(stem + ".pfm");
     }
 
     double mrays = (rs.bvh_stats.rays_traced / 1e6) / std::max(1e-6, rs.render_ms / 1000.0);

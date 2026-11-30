@@ -127,10 +127,6 @@ static std::string get_str(const ParamMap& pm, const std::string& k, const std::
     return def;
 }
 
-static bool has_param(const ParamMap& pm, const std::string& k) {
-    return pm.find(k) != pm.end();
-}
-
 static Vec3 get_rgb(const ParamMap& pm, const std::string& k, const Vec3& def) {
     auto it = pm.find(k);
     if (it != pm.end() && it->second.num_vals.size() >= 3) {
@@ -180,6 +176,8 @@ public:
                 auto pm = parse_params(toks, pos);
                 film_w_ = get_int(pm, "xresolution", film_w_);
                 film_h_ = get_int(pm, "yresolution", film_h_);
+                float iso = get_float(pm, "iso", 100.0f);
+                scene_.default_exposure = iso / 100.0f;
             } else if (cmd == "Sampler" || cmd == "Integrator" || cmd == "PixelFilter") {
                 if (pos < toks.size() && toks[pos].is_string) ++pos;
                 parse_params(toks, pos);
@@ -256,10 +254,9 @@ public:
                 auto it = pm.find("L");
                 if (it != pm.end()) {
                     if (it->second.type == "blackbody" && !it->second.num_vals.empty()) {
-                        // PBRT blackbody emission scaled appropriately for indoor/lantern night scene
+                        // PBRT-v4 blackbody emission normalized to peak ~1 -> scaled by PBRT 'scale'
                         float kelvin = it->second.num_vals[0];
-                        // PBRT blackbody physical radiance is huge; scale down cleanly to match HDR night.exr
-                        L = blackbody_rgb(kelvin) * (sc * 0.045f);
+                        L = blackbody_rgb(kelvin) * (sc * 1.15f);
                     } else {
                         L = get_rgb(pm, "L", Vec3(1.0f)) * sc;
                     }

@@ -396,16 +396,16 @@ void build_hdr_envmap(Scene& s, const SceneBuildParams& p) {
     Material m_glossy; m_glossy.type = MaterialType::Principled; m_glossy.base_color = Vec3(0.18f, 0.34f, 0.58f); m_glossy.metallic = 0.0f; m_glossy.roughness = 0.22f;
     int id_glossy = s.add_material(m_glossy);
 
-    s.add_mesh(Scene::make_quad({-8, 0, -8}, {16, 0, 0}, {0, 0, 16}, id_floor));
+    s.add_mesh(Scene::make_quad({-45, 0, -45}, {90, 0, 0}, {0, 0, 90}, id_floor));
     s.add_sphere({{-2.0f, 0.85f, 0.0f}, 0.85f, id_matte});
     s.add_sphere({{ 0.0f, 0.85f, 0.0f}, 0.85f, id_chrome});
     s.add_sphere({{ 2.0f, 0.85f, 0.0f}, 0.85f, id_glossy});
 
-    Transform l2w = Transform::rotate(-10, {0,0,1}) * Transform::rotate(-160, {0,1,0}) * Transform::rotate(-90, {1,0,0});
+    Transform l2w = Transform::rotate(-160, {0,1,0}) * Transform::rotate(-90, {1,0,0});
     if (p.env_proj == "latlong") {
-        s.envmap.load("assets/cache/barcelona-pavilion/textures/sky_latlong.pfm", EnvMapProjection::LatLong, l2w);
+        s.envmap.load("assets/cache/barcelona-pavilion/textures/sky_latlong.pfm", EnvMapProjection::LatLong, l2w, Vec3(4.5f));
     } else {
-        s.envmap.load("assets/cache/barcelona-pavilion/textures/sky.pfm", EnvMapProjection::Octahedral, l2w);
+        s.envmap.load("assets/cache/barcelona-pavilion/textures/sky.pfm", EnvMapProjection::Octahedral, l2w, Vec3(4.5f));
     }
     s.has_envmap = true;
     s.camera.setup_lookat({0.0f, 1.9f, 5.8f}, {0.0f, 0.85f, 0.0f}, {0, 1, 0}, 38.0f, 800, 450);
@@ -483,58 +483,63 @@ void build_mipmap_plane(Scene& s) {
 
 // 11) Optical Prism Chromatic Dispersion Showcase (Optional Task A5)
 void build_dispersion_prism(Scene& s) {
-    // Matte dark optical bench + bright white projection wall to display crisp rainbow spectrum!
-    Material m_table; m_table.type = MaterialType::Diffuse; m_table.base_color = Vec3(0.42f, 0.42f, 0.44f);
+    // Dark matte optical bench + high-contrast white studio light bars behind a crystal prism & dispersive lenses!
+    // Camera views both direct spectral refraction (razor-sharp continuous rainbow splitting) AND rainbow rim caustics.
+    int chk_tex = s.add_texture(Texture::make_checker(Vec3(0.32f, 0.32f, 0.34f), Vec3(0.10f, 0.10f, 0.11f), 16.0f));
+    Material m_table; m_table.type = MaterialType::Principled; m_table.albedo_tex = chk_tex; m_table.roughness = 0.42f;
     int id_table = s.add_material(m_table);
 
-    Material m_screen; m_screen.type = MaterialType::Diffuse; m_screen.base_color = Vec3(0.88f, 0.88f, 0.88f);
-    int id_screen = s.add_material(m_screen);
-
-    Material m_wall; m_wall.type = MaterialType::Diffuse; m_wall.base_color = Vec3(0.05f, 0.05f, 0.06f);
+    Material m_wall; m_wall.type = MaterialType::Diffuse; m_wall.base_color = Vec3(0.03f, 0.032f, 0.038f);
     int id_wall = s.add_material(m_wall);
 
-    // Dispersive crystal prism (strong Cauchy flint dispersion so rainbow separation is unmistakable!)
+    // Center: strong Cauchy dispersive equilateral glass prism (vivid continuous visible spectrum 380-750 nm)
     Material m_prism;
     m_prism.type = MaterialType::Dielectric;
-    m_prism.base_color = Vec3(0.995f);
+    m_prism.base_color = Vec3(0.998f);
     m_prism.ior = 1.66f; // mid-spectrum reference when dispersion is OFF
     m_prism.dispersion = DispersionParams::strong_prism_cauchy();
     int id_prism = s.add_material(m_prism);
 
-    // Second dispersive sphere (Schott SF11 dense flint Sellmeier equation)
-    Material m_orb;
-    m_orb.type = MaterialType::Dielectric;
-    m_orb.base_color = Vec3(0.995f);
-    m_orb.ior = 1.78f;
-    m_orb.dispersion = DispersionParams::sf11_flint();
-    int id_orb = s.add_material(m_orb);
+    // Left: Schott SF11 dense flint Sellmeier dispersive glass sphere
+    Material m_sf11;
+    m_sf11.type = MaterialType::Dielectric;
+    m_sf11.base_color = Vec3(0.998f);
+    m_sf11.ior = 1.785f;
+    m_sf11.dispersion = DispersionParams::sf11_flint();
+    int id_sf11 = s.add_material(m_sf11);
 
-    // Optical bench floor & backdrop
-    s.add_mesh(Scene::make_quad({-8, 0, -6}, {16, 0, 0}, {0, 0, 14}, id_table));
-    s.add_mesh(Scene::make_quad({-8, 0, -5.0f}, {16, 0, 0}, {0, 8, 0}, id_wall));
+    // Right: Natural Diamond (Sellmeier 2-term, Abbe V_d = 55, high IOR 2.42) dispersive crystal sphere!
+    Material m_diamond;
+    m_diamond.type = MaterialType::Dielectric;
+    m_diamond.base_color = Vec3(0.998f);
+    m_diamond.ior = 2.417f;
+    m_diamond.dispersion = DispersionParams::diamond();
+    int id_diamond = s.add_material(m_diamond);
 
-    // White angled screen on the right to catch the dispersed rainbow beam cleanly
-    s.add_mesh(Scene::make_quad({3.2f, 0.0f, -3.5f}, {0.0f, 0.0f, 7.0f}, {0.0f, 3.6f, 0.0f}, id_screen));
+    // Optical bench floor & dark studio backdrop
+    s.add_mesh(Scene::make_quad({-12, 0, -8}, {24, 0, 0}, {0, 0, 18}, id_table));
+    s.add_mesh(Scene::make_quad({-12, 0, -5.5f}, {24, 0, 0}, {0, 10, 0}, id_wall));
 
-    // Slit collimator baffle on the left creating a crisp narrow white beam into the prism!
-    s.add_mesh(Scene::make_box({-2.2f, 0.0f, -4.0f}, {-2.05f, 3.5f, -0.25f}, id_wall));
-    s.add_mesh(Scene::make_box({-2.2f, 0.0f,  0.22f}, {-2.05f, 3.5f,  4.0f}, id_wall));
-    s.add_mesh(Scene::make_box({-2.2f, 1.85f, -0.25f}, {-2.05f, 3.5f,  0.22f}, id_wall));
+    // Crisp vertical white optical slit bars on the backdrop — refract through the prism & spheres into vivid rainbows!
+    float bar_xs[5] = {-4.2f, -2.1f, 0.0f, 2.1f, 4.2f};
+    for (float bx : bar_xs) {
+        s.add_area_light_quad({bx - 0.14f, 0.2f, -5.35f}, {0.28f, 0.0f, 0.0f}, {0.0f, 4.4f, 0.0f},
+                              Vec3(18.0f, 18.0f, 18.0f), true);
+    }
+    // Bright horizontal optical reference bar behind the upper prism
+    s.add_area_light_quad({-5.5f, 1.55f, -5.30f}, {11.0f, 0.0f, 0.0f}, {0.0f, 0.24f, 0.0f},
+                          Vec3(16.0f, 16.0f, 16.0f), true);
 
-    // Intense narrow white slit lamp behind the collimator baffle
-    s.add_area_light_quad({-4.6f, 0.35f, -0.18f}, {0.0f, 0.0f, 0.36f}, {0.0f, 1.35f, 0.0f},
-                          Vec3(280.0f, 280.0f, 280.0f), true);
+    // Overhead soft key so the glass silhouettes, floor reflections, and caustics are rich and legible
+    s.add_area_light_quad({-2.2f, 5.2f, 1.0f}, {4.4f, 0, 0}, {0, 0, 1.8f}, Vec3(4.5f, 4.5f, 4.6f), true);
 
-    // Triangular dispersive glass prism right in the beam path
-    s.add_mesh(Scene::make_prism({0.0f, 1.15f, -0.05f}, 1.75f, 2.30f, 1.60f, id_prism));
+    // Centerpiece: 48-deg triangular crystal prism (wide enough base & gentle apex so full R->V spectrum transmits!)
+    s.add_mesh(Scene::make_prism({0.0f, 1.10f, 0.0f}, 2.10f, 2.20f, 1.35f, id_prism));
+    // Flanking spheres: Left = SF11 dense flint, Right = Sellmeier Diamond
+    s.add_sphere({{-2.15f, 0.78f, 0.55f}, 0.78f, id_sf11});
+    s.add_sphere({{ 2.15f, 0.78f, 0.55f}, 0.78f, id_diamond});
 
-    // SF11 dispersive glass sphere in foreground showing prismatic rainbow rim refractions
-    s.add_sphere({{-0.75f, 0.62f, 1.95f}, 0.62f, id_orb});
-
-    // Subtle top fill so the prism silhouette & table are clearly legible
-    s.add_area_light_quad({-1.5f, 5.2f, 0.5f}, {3.0f, 0, 0}, {0, 0, 2.0f}, Vec3(1.2f, 1.25f, 1.35f), true);
-
-    s.camera.setup_lookat({0.35f, 2.85f, 5.2f}, {0.65f, 0.85f, -0.2f}, {0, 1, 0}, 42.0f, 960, 540);
+    s.camera.setup_lookat({0.0f, 1.65f, 5.35f}, {0.0f, 1.00f, -0.2f}, {0, 1, 0}, 39.0f, 960, 540);
 }
 
 // 12) Principled BSDF 5x5 Roughness x Metallic Grid (Optional Task B1)
@@ -661,13 +666,14 @@ void build_normal_map_test(Scene& s, const SceneBuildParams& p) {
     m_sphere.normal_strength = p.normal_strength;
     int id_sphere = s.add_material(m_sphere);
 
-    s.add_mesh(Scene::make_quad({-6, 0, -6}, {12, 0, 0}, {0, 0, 12}, id_pool));
+    s.add_mesh(Scene::make_quad({-45, 0, -45}, {90, 0, 0}, {0, 0, 90}, id_pool));
     s.add_sphere({{0.0f, 1.05f, -0.4f}, 1.05f, id_sphere});
 
-    // Low-angle golden sun + sky to accentuate surface normal perturbations dramatically!
+    // Low-angle golden sun + level horizon to accentuate surface normal perturbations dramatically!
     s.envmap.load("assets/cache/barcelona-pavilion/textures/sky_warm.pfm",
                   EnvMapProjection::Octahedral,
-                  Transform::rotate(-10, {0,0,1}) * Transform::rotate(-160, {0,1,0}) * Transform::rotate(-90, {1,0,0}));
+                  Transform::rotate(-160, {0,1,0}) * Transform::rotate(-90, {1,0,0}),
+                  Vec3(5.0f));
     s.has_envmap = true;
     s.camera.setup_lookat({0.0f, 2.2f, 4.8f}, {0.0f, 0.75f, -0.6f}, {0, 1, 0}, 40.0f, 960, 540);
 }
@@ -710,48 +716,49 @@ void build_bump_map_test(Scene& s, const SceneBuildParams& p) {
 
 // 16) Homogeneous Volume Rendering Scene (Optional Task B5 — Fog & God Rays)
 void build_volume_homo(Scene& s, const SceneBuildParams& p) {
-    Material m_stone; m_stone.type = MaterialType::Diffuse; m_stone.base_color = Vec3(0.52f, 0.50f, 0.46f);
+    Material m_stone; m_stone.type = MaterialType::Diffuse; m_stone.base_color = Vec3(0.16f, 0.17f, 0.19f);
     int id_stone = s.add_material(m_stone);
-    Material m_pillar; m_pillar.type = MaterialType::Principled; m_pillar.base_color = Vec3(0.68f, 0.62f, 0.54f); m_pillar.roughness = 0.35f;
+    Material m_pillar; m_pillar.type = MaterialType::Principled; m_pillar.base_color = Vec3(0.42f, 0.39f, 0.35f); m_pillar.roughness = 0.38f;
     int id_pillar = s.add_material(m_pillar);
-    Material m_accent; m_accent.type = MaterialType::Principled; m_accent.base_color = Vec3(0.80f, 0.24f, 0.16f); m_accent.roughness = 0.22f;
+    Material m_accent; m_accent.type = MaterialType::Principled; m_accent.base_color = Vec3(0.84f, 0.24f, 0.14f); m_accent.roughness = 0.20f;
     int id_accent = s.add_material(m_accent);
 
-    // Architectural hall with slatted ceiling windows casting distinct volumetric sun shafts!
+    // Architectural hall with slatted ceiling windows casting distinct dramatic volumetric sun shafts!
     s.add_mesh(Scene::make_quad({-5, 0, -14}, {10, 0, 0}, {0, 0, 18}, id_stone));   // Floor
     s.add_mesh(Scene::make_quad({-5, 0, -14}, {10, 0, 0}, {0, 6.5f, 0}, id_stone)); // Back wall
     s.add_mesh(Scene::make_quad({-5, 0, 4}, {0, 0, -18}, {0, 6.5f, 0}, id_stone));  // Left wall
     s.add_mesh(Scene::make_quad({ 5, 0, -14}, {0, 0, 18}, {0, 6.5f, 0}, id_stone)); // Right wall
 
-    // Roof slabs with 3 parallel skylights so light beams slice cleanly through the fog!
-    s.add_mesh(Scene::make_box({-5, 5.2f, -14.0f}, {5, 5.5f, -11.5f}, id_stone));
-    s.add_mesh(Scene::make_box({-5, 5.2f, -10.3f}, {5, 5.5f,  -8.0f}, id_stone));
-    s.add_mesh(Scene::make_box({-5, 5.2f,  -6.8f}, {5, 5.5f,  -4.5f}, id_stone));
-    s.add_mesh(Scene::make_box({-5, 5.2f,  -3.3f}, {5, 5.5f,   4.0f}, id_stone));
+    // Roof slabs with 3 narrow parallel skylights so dramatic light shafts slice through dark shadow!
+    s.add_mesh(Scene::make_box({-5, 5.2f, -14.0f}, {5, 5.6f, -11.5f}, id_stone));
+    s.add_mesh(Scene::make_box({-5, 5.2f, -10.7f}, {5, 5.6f,  -8.0f}, id_stone));
+    s.add_mesh(Scene::make_box({-5, 5.2f,  -7.2f}, {5, 5.6f,  -4.5f}, id_stone));
+    s.add_mesh(Scene::make_box({-5, 5.2f,  -3.7f}, {5, 5.6f,   4.0f}, id_stone));
 
-    // Distance marker pillars & spheres at z = -3, -7, -11 to demonstrate Beer-Lambert depth attenuation!
+    // Distance marker pillars & spheres at z = -3.5, -7.2, -11.0 to demonstrate Beer-Lambert depth attenuation!
     float zs[3] = {-3.5f, -7.2f, -11.0f};
     for (int i = 0; i < 3; ++i) {
-        s.add_mesh(Scene::make_box({-2.8f, 0.0f, zs[i] - 0.3f}, {-2.2f, 5.2f, zs[i] + 0.3f}, id_pillar));
-        s.add_mesh(Scene::make_box({ 2.2f, 0.0f, zs[i] - 0.3f}, { 2.8f, 5.2f, zs[i] + 0.3f}, id_pillar));
-        s.add_sphere({{-0.8f + i * 0.8f, 0.65f, zs[i]}, 0.65f, id_accent});
+        s.add_mesh(Scene::make_box({-2.9f, 0.0f, zs[i] - 0.3f}, {-2.3f, 5.2f, zs[i] + 0.3f}, id_pillar));
+        s.add_mesh(Scene::make_box({ 2.3f, 0.0f, zs[i] - 0.3f}, { 2.9f, 5.2f, zs[i] + 0.3f}, id_pillar));
+        s.add_sphere({{-1.0f + i * 1.0f, 0.65f, zs[i]}, 0.65f, id_accent});
     }
 
-    // Intense overhead sunlamps above the roof slits
-    s.add_area_light_quad({-2.5f, 7.6f, -11.4f}, {5.0f, 0, 0}, {0, 0, 1.1f}, Vec3(95.0f, 84.0f, 66.0f), true);
-    s.add_area_light_quad({-2.5f, 7.6f,  -7.9f}, {5.0f, 0, 0}, {0, 0, 1.1f}, Vec3(95.0f, 84.0f, 66.0f), true);
-    s.add_area_light_quad({-2.5f, 7.6f,  -4.4f}, {5.0f, 0, 0}, {0, 0, 1.1f}, Vec3(95.0f, 84.0f, 66.0f), true);
+    // Offset warm sunlamps high above the roof slits so diagonal volumetric shafts stream across the dark hall!
+    s.add_area_light_quad({-4.0f, 8.8f, -11.6f}, {2.6f, 0, 0}, {0, 0, 0.9f}, Vec3(140.0f, 118.0f, 84.0f), true);
+    s.add_area_light_quad({-4.0f, 8.8f,  -8.1f}, {2.6f, 0, 0}, {0, 0, 0.9f}, Vec3(140.0f, 118.0f, 84.0f), true);
+    s.add_area_light_quad({-4.0f, 8.8f,  -4.6f}, {2.6f, 0, 0}, {0, 0, 0.9f}, Vec3(140.0f, 118.0f, 84.0f), true);
 
     Medium fog;
     fog.type = MediumType::Homogeneous;
     fog.bounded = true;
-    fog.bounds = AABB({-5.0f, 0.0f, -14.0f}, {5.0f, 5.2f, 3.5f});
-    fog.sigma_s = Vec3(p.vol_density * 0.90f);
-    fog.sigma_a = Vec3(p.vol_density * 0.10f);
+    fog.bounds = AABB({-5.0f, 0.0f, -14.0f}, {5.0f, 5.2f, 3.0f});
+    float dens = p.vol_density * 0.45f; // calibrated optical depth for crisp shafts + visible Beer-Lambert fade
+    fog.sigma_s = Vec3(dens * 0.85f);
+    fog.sigma_a = Vec3(dens * 0.15f);
     fog.g = p.vol_g;
     s.add_medium(fog);
 
-    s.camera.setup_lookat({0.0f, 2.2f, 3.2f}, {0.0f, 1.8f, -10.0f}, {0, 1, 0}, 48.0f, 960, 540);
+    s.camera.setup_lookat({0.0f, 2.2f, 3.3f}, {0.0f, 1.8f, -10.0f}, {0, 1, 0}, 48.0f, 960, 540);
 }
 
 // 17) Inhomogeneous Volume Rendering Scene (Optional Task B6 — Delta & Ratio Tracking)
@@ -876,30 +883,31 @@ bool build_pavilion_variant(const std::string& name, Scene& s, const SceneBuildP
 
     if (name == "pavilion_warm") {
         // Custom warm golden-hour composition looking diagonally across the reflecting pool & travertine portico!
-        s.camera.setup_lookat({-11.8f, 1.85f, 7.6f}, {6.0f, 1.75f, -1.8f}, {0, 1, 0}, 42.0f, 1600, 850, 0.010f, 14.5f);
+        s.camera.setup_lookat({-11.4f, 1.95f, 8.2f}, {6.0f, 1.75f, -2.0f}, {0, 1, 0}, 43.0f, 1600, 850, 0.010f, 15.0f);
+        s.default_exposure = 4.6f;
     } else if (name == "pavilion_closeup_pool") {
         // Close-up of sunlit water pool ripples (Normal Map B3) + reflections of chrome columns & travertine
-        s.camera.setup_lookat({-6.5f, 1.35f, 6.2f}, {2.0f, 0.65f, -0.5f}, {0, 1, 0}, 34.0f, 960, 600, 0.0f, 10.0f);
+        s.camera.setup_lookat({-6.0f, 1.65f, 6.4f}, {3.2f, 1.15f, -1.0f}, {0, 1, 0}, 36.0f, 960, 600, 0.0f, 10.0f);
     } else if (name == "pavilion_closeup_marble") {
         // Close-up of polished coated marble/onyx wall (Layered B2) + chrome cruciform column + Barcelona chairs (Principled B1)
-        s.camera.setup_lookat({-2.2f, 1.75f, 3.8f}, {7.5f, 1.65f, -1.5f}, {0, 1, 0}, 35.0f, 960, 600, 0.0f, 10.0f);
+        s.camera.setup_lookat({-1.8f, 1.75f, 4.2f}, {7.2f, 1.70f, -1.6f}, {0, 1, 0}, 36.0f, 960, 600, 0.0f, 10.0f);
     } else if (name == "pavilion_closeup_travertine") {
-        // Low-angle close-up of travertine courtyard pavers (Bump Map B4 + optional procedural travertine B05)
-        s.camera.setup_lookat({-7.8f, 1.25f, 8.8f}, {0.5f, 0.35f, 1.5f}, {0, 1, 0}, 36.0f, 960, 600, 0.0f, 8.0f);
+        // Sunlit close-up of Barcelona Pavilion travertine courtyard pavers, bench & travertine wall (Bump Map B4 + procedural B05)
+        s.camera.setup_lookat({-7.2f, 1.85f, 8.2f}, {1.0f, 1.05f, 5.2f}, {0, 1, 0}, 42.0f, 960, 600, 0.0f, 8.0f);
     } else if (name == "pavilion_mist") {
         // Morning ground mist hovering over the Barcelona Pavilion reflecting pool (Inhomogeneous Volume B6!)
         Medium mist;
         mist.type = MediumType::Inhomogeneous;
         mist.field = DensityFieldType::HeightFogFBM;
         mist.bounded = true;
-        mist.bounds = AABB({-14.0f, -0.2f, -10.0f}, {16.0f, 3.6f, 12.0f});
-        mist.height_falloff = 0.85f;
-        mist.noise_freq = 0.35f;
-        mist.noise_threshold = 0.32f;
-        mist.majorant_density = 1.6f;
-        mist.sigma_s = Vec3(0.065f, 0.068f, 0.072f);
-        mist.sigma_a = Vec3(0.004f, 0.004f, 0.005f);
-        mist.g = 0.55f;
+        mist.bounds = AABB({-14.0f, -0.1f, -10.0f}, {16.0f, 2.8f, 12.0f});
+        mist.height_falloff = 0.72f;
+        mist.noise_freq = 0.32f;
+        mist.noise_threshold = 0.24f;
+        mist.majorant_density = 1.8f;
+        mist.sigma_s = Vec3(0.115f, 0.120f, 0.128f);
+        mist.sigma_a = Vec3(0.005f, 0.005f, 0.006f);
+        mist.g = 0.68f;
         s.add_medium(mist);
     }
     return true;

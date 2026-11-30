@@ -30,6 +30,7 @@ public:
     EnvMap envmap;
     bool has_envmap = false;
     Vec3 background_color = Vec3(0.0f);
+    float default_exposure = 1.0f;
     bool has_dispersive_material = false;
 
     Camera camera;

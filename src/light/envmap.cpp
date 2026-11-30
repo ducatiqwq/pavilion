@@ -33,7 +33,7 @@ Vec3 EnvMap::equal_area_square_to_sphere(const Vec2& uv) {
     float v = 2.0f * uv.y - 1.0f;
     float au = std::abs(u), av = std::abs(v);
     float sd = 1.0f - (au + av);
-    float d = 1.0f - std::abs(sd);
+    float d = std::abs(sd);
     float r = 1.0f - d;
     float phi = (r == 0.0f ? 1.0f : (av - au) / r + 1.0f) * (PI * 0.25f);
     float z = std::copysign(1.0f - r * r, sd);

@@ -158,10 +158,11 @@ struct DispersionParams {
     }
 
     static DispersionParams strong_prism_cauchy() {
-        // Enhanced flint/crystal Cauchy curve for dramatic educational prism showcase
+        // Tuned optical flint Cauchy curve: n(700nm)=1.482 -> n(400nm)=1.642 so ALL visible wavelengths
+        // (red through violet) transmit cleanly through the prism with vivid full-spectrum separation!
         DispersionParams p;
         p.model = DispersionModel::Cauchy;
-        p.cauchy_a = 1.56f;
+        p.cauchy_a = 1.42f;
         p.cauchy_b = 0.028f;
         p.cauchy_c = 0.0012f;
         return p;

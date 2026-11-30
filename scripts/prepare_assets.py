@@ -126,7 +126,7 @@ def equal_area_square_to_sphere(u: np.ndarray, v: np.ndarray):
     au = np.abs(su)
     av = np.abs(sv)
     sd = 1.0 - (au + av)
-    d = 1.0 - np.abs(sd)
+    d = np.abs(sd)
     r = 1.0 - d
     # phi in [0, pi/2]
     phi = np.where(r == 0.0, 1.0, (av - au) / np.where(r == 0.0, 1.0, r) + 1.0) * (np.pi / 4.0)
@@ -185,51 +185,48 @@ def build_warm_sky_and_latlong(sky_rgb: np.ndarray, warm_dst: Path, latlong_dst:
     2) sky_latlong.pfm: 2048x1024 equirectangular lat-long version of sky.exr.
     """
     h, w, _ = sky_rgb.shape
-    # Notice PBRT-v4 stores octahedral image with v=0 at top row (y=0) or bottom row:
-    # In sky_preview.png, sun is near bottom of diamond (row ~ 0.85*h, col ~ 0.5*w).
-    # In EqualAreaSquareToSphere, (u=0.5, v=0.85) -> su=0, sv=+0.7 -> y > 0, z > 0.
-    # Let's check: tilting around X-axis lowers the sun in the +y,+z quadrant toward z -> 0!
+    # In sky.exr, the sun sits near (u=0.5, v=0.80) -> dir ≈ (0, +0.766, +0.642), elevation ~40 deg.
+    # Rotate direction so the sun drops smoothly to golden-hour elevation (~20 deg) and shifts slightly in azimuth!
     u_grid = (np.arange(w, dtype=np.float32) + 0.5) / w
     v_grid = (np.arange(h, dtype=np.float32) + 0.5) / h
     U, V = np.meshgrid(u_grid, v_grid)
     dx, dy, dz = equal_area_square_to_sphere(U, V)
 
-    # Rotate direction by +20 deg around X-axis (so to sample where original sun was, inverse rotate -20 deg)
-    # and +25 deg around Z-axis for dramatic raking side-light across the pavilion!
-    ang_x = np.deg2rad(-22.0)
-    ang_z = np.deg2rad(20.0)
-    # Inverse azimuth rotation around Z
-    cz, sz = np.cos(-ang_z), np.sin(-ang_z)
+    # Inverse transform from target golden-hour direction to source sky.exr direction:
+    # Target sun at (0, cos(20°)=0.940, sin(20°)=0.342) maps to source sun at (0, 0.766, 0.642) via +20° around X!
+    ang_x = np.deg2rad(20.0)
+    ang_z = np.deg2rad(-22.0)
+    cz, sz = np.cos(ang_z), np.sin(ang_z)
     rx = cz * dx - sz * dy
     ry = sz * dx + cz * dy
     rz = dz
-    # Inverse tilt around X (tilts original higher sun down toward horizon!)
-    cx, sx = np.cos(-ang_x), np.sin(-ang_x)
+    cx, sx = np.cos(ang_x), np.sin(ang_x)
     sx2 = rx
     sy2 = cx * ry - sx * rz
     sz2 = sx * ry + cx * rz
 
-    # Keep lower hemisphere black (ground)
-    su, sv = equal_area_sphere_to_square(sx2, sy2, np.maximum(sz2, 0.0001))
+    # Smoothly mirror negative sz2 near the horizon instead of hard clamping so there is zero seam!
+    sz2_safe = np.abs(sz2)
+    su, sv = equal_area_sphere_to_square(sx2, sy2, sz2_safe)
     sampled = sample_bilinear(sky_rgb, su, sv)
     # Zero out lower hemisphere (dz < 0) cleanly
     sampled = np.where(dz[:, :, None] >= 0.0, sampled, 0.0)
 
-    # Apply physically-motivated golden hour atmosphere tint based on elevation dz = sin(elev)
+    # Apply physically-motivated golden-hour Rayleigh/Mie atmospheric tint based on elevation dz
     elev = np.clip(dz, 0.0, 1.0)[:, :, None]
-    horizon_glow = np.exp(-((elev / 0.25) ** 2))
+    horizon_glow = np.exp(-((elev / 0.30) ** 2))
     lum = (0.2126 * sampled[:, :, 0] + 0.7152 * sampled[:, :, 1] + 0.0722 * sampled[:, :, 2])[:, :, None]
-    sun_mask = np.clip((lum - 5.0) / 30.0, 0.0, 1.0)
+    sun_mask = np.clip((lum - 4.0) / 25.0, 0.0, 1.0)
 
     sky_tint = (
-        np.array([1.35, 0.72, 0.34], dtype=np.float32) * horizon_glow
-        + np.array([0.48, 0.52, 0.78], dtype=np.float32) * (1.0 - horizon_glow)
+        np.array([1.65, 0.92, 0.42], dtype=np.float32) * horizon_glow
+        + np.array([0.62, 0.68, 0.95], dtype=np.float32) * (1.0 - horizon_glow)
     )
-    warm = sampled * sky_tint * 1.15
+    warm = sampled * sky_tint * 1.18
     # Warm golden sun disk
-    warm = warm * (1.0 - sun_mask) + sampled * np.array([1.75, 0.92, 0.36], dtype=np.float32) * sun_mask
-    # Add soft warm horizon haze glow
-    warm = np.where(dz[:, :, None] >= 0.0, warm + horizon_glow * np.array([0.14, 0.06, 0.02], dtype=np.float32), 0.0)
+    warm = warm * (1.0 - sun_mask) + sampled * np.array([1.85, 0.96, 0.38], dtype=np.float32) * sun_mask
+    # Soft warm golden horizon haze glow
+    warm = np.where(dz[:, :, None] >= 0.0, warm + horizon_glow * np.array([0.10, 0.048, 0.016], dtype=np.float32), 0.0)
     write_pfm_rgb(warm_dst, np.maximum(warm, 0.0).astype(np.float32))
 
     # 2) Equirectangular lat-long 2048x1024 projection of sky.exr
