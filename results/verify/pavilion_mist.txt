@@ -1,0 +1,2 @@
+[pavilion_pt] scene=pavilion_mist res=1280x680 spp=256 bvh=SAH load=2608.2ms bvh_build=3155.9ms tris=5311719 (instanced=97203711)
+[pavilion_pt] rendered in 18.50s (95.87 Mrays/s) | visits/ray=19.54 prims/ray=3.79 -> results/pavilion/pavilion_mist.png

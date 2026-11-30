@@ -1,0 +1,26 @@
+[B01 RR Unbiasedness] RR ON vs RR OFF: Linear RMSE=0.02350, PSNR=29.45 dB, Rel Mean Luminance Diff=+0.01%
+
+[A2 HDR Environment Sampling vs 1024-spp Reference]
+  uniform_16          : Linear RMSE=0.53748 | sRGB RMSE=0.25416 | PSNR=11.90 dB
+  imp_16              : Linear RMSE=0.28314 | sRGB RMSE=0.03864 | PSNR=28.26 dB
+  uniform_64          : Linear RMSE=0.62019 | sRGB RMSE=0.24457 | PSNR=12.23 dB
+  imp_64              : Linear RMSE=0.28515 | sRGB RMSE=0.02246 | PSNR=32.97 dB
+  uniform_256         : Linear RMSE=0.80969 | sRGB RMSE=0.24111 | PSNR=12.36 dB
+  imp_256             : Linear RMSE=0.30465 | sRGB RMSE=0.01739 | PSNR=35.19 dB
+  latlong_uniform_64  : Linear RMSE=0.64837 | sRGB RMSE=0.24451 | PSNR=12.23 dB
+  latlong_imp_64      : Linear RMSE=0.30075 | sRGB RMSE=0.02539 | PSNR=31.91 dB
+
+[A3 Veach MIS Benchmark vs 2048-spp Reference]
+  bsdf_32             : Linear RMSE=0.79356 | sRGB RMSE=0.32624 | PSNR=9.73 dB
+  nee_32              : Linear RMSE=0.55891 | sRGB RMSE=0.13932 | PSNR=17.12 dB
+  mis_balance_32      : Linear RMSE=0.34031 | sRGB RMSE=0.11536 | PSNR=18.76 dB
+  mis_power_32        : Linear RMSE=0.34708 | sRGB RMSE=0.11358 | PSNR=18.89 dB
+  bsdf_eqtime         : Linear RMSE=0.74670 | sRGB RMSE=0.30279 | PSNR=10.38 dB
+  nee_eqtime          : Linear RMSE=0.50430 | sRGB RMSE=0.11734 | PSNR=18.61 dB
+  mis_power_eqtime    : Linear RMSE=0.34368 | sRGB RMSE=0.11371 | PSNR=18.88 dB
+
+[A4 Adaptive Mipmap @ 1 spp vs 256-spp Ground Truth]
+  point_1spp          : Linear RMSE=0.53284 | sRGB RMSE=0.22163 | PSNR=13.09 dB
+  bilinear_1spp       : Linear RMSE=0.52509 | sRGB RMSE=0.21548 | PSNR=13.33 dB
+  trilinear_1spp      : Linear RMSE=0.48583 | sRGB RMSE=0.19361 | PSNR=14.26 dB
+  ewa_1spp            : Linear RMSE=0.48518 | sRGB RMSE=0.19248 | PSNR=14.31 dB

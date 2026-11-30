@@ -1,0 +1,2 @@
+[pavilion_pt] scene=pavilion_day res=1600x850 spp=512 bvh=SAH load=2612.5ms bvh_build=3206.8ms tris=5311719 (instanced=97203711)
+[pavilion_pt] rendered in 48.49s (114.18 Mrays/s) | visits/ray=19.74 prims/ray=3.91 -> results/pavilion/pavilion_day.png

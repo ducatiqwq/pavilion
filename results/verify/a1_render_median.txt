@@ -1,0 +1,2 @@
+[pavilion_pt] scene=pavilion_day res=960x510 spp=32 bvh=Median load=2534.4ms bvh_build=1379.6ms tris=5311719 (instanced=97203711)
+[pavilion_pt] rendered in 2.72s (43.49 Mrays/s) | visits/ray=51.28 prims/ray=14.72 -> results/opt_a/a1_pavilion_median.png

@@ -1,0 +1,2 @@
+[pavilion_pt] scene=cornell_lights res=640x480 spp=512 bvh=SAH load=1.1ms bvh_build=0.0ms tris=24 (instanced=24)
+[pavilion_pt] rendered in 5.79s (294.07 Mrays/s) | visits/ray=5.69 prims/ray=6.98 -> results/basic/b01_rr_off.png

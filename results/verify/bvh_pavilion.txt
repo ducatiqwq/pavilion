@@ -1,0 +1,16 @@
+
+=== BVH Verification & Benchmark on [pavilion_day] ===
+Unique triangles: 5311719 | Instanced triangles: 97203711 | Spheres: 0 | Instances: 43
+Rays traced: 300000 | Median vs SAH hit mismatches: 0
+
+| Metric                 | Median BVH | SAH BVH (16-bin) | Speedup / Ratio |
+|------------------------|------------|------------------|-----------------|
+| Build time (ms)        |   1406.475 |         3152.080 |          0.446x |
+| Nodes / Leaves         | 2691999/1346001 | 3454629/1727316 | - |
+| Max depth              |         20 |               29 | - |
+| Theoretical SAH cost   |     24.974 |           12.023 |          2.077x |
+| Node visits / ray      |     80.661 |           25.266 |          3.192x |
+| AABB tests / ray       |    152.823 |           49.013 |          3.118x |
+| Prim tests / ray       |     19.066 |            3.974 |          4.798x |
+| Trace time (ms, 1T)    |    334.028 |          121.921 |          2.740x |
+

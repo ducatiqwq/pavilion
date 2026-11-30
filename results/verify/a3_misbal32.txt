@@ -1,0 +1,2 @@
+[pavilion_pt] scene=veach_mis res=800x600 spp=32 bvh=SAH load=0.8ms bvh_build=0.0ms tris=12 (instanced=12)
+[pavilion_pt] rendered in 0.22s (306.29 Mrays/s) | visits/ray=4.48 prims/ray=3.24 -> results/opt_a/a3_veach_mis_balance_32.png

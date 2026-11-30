@@ -1,0 +1,16 @@
+
+=== BVH Verification & Benchmark on [basic_materials] ===
+Unique triangles: 6 | Instanced triangles: 6 | Spheres: 4 | Instances: 0
+Rays traced: 50000 | Median vs SAH hit mismatches: 0 | BruteForce vs Median mismatches: 0
+
+| Metric                 | Median BVH | SAH BVH (16-bin) | Speedup / Ratio |
+|------------------------|------------|------------------|-----------------|
+| Build time (ms)        |      0.009 |            0.006 |          1.676x |
+| Nodes / Leaves         | 7/4 | 7/4 | - |
+| Max depth              |          2 |                3 | - |
+| Theoretical SAH cost   |      2.855 |            2.474 |          1.154x |
+| Node visits / ray      |      4.333 |            3.618 |          1.198x |
+| AABB tests / ray       |      6.424 |            6.090 |          1.055x |
+| Prim tests / ray       |      3.978 |            2.683 |          1.483x |
+| Trace time (ms, 1T)    |      6.396 |            5.287 |          1.210x |
+
