@@ -67,10 +67,28 @@ void EnvMap::init_from_image(const Image& img, EnvMapProjection proj,
 void EnvMap::build_distribution() {
     int w = img_.width;
     int h = img_.height;
+    pdf_weights_.assign(static_cast<size_t>(h) * w, 0.0f);
     marginal_cdf_.assign(static_cast<size_t>(h) + 1, 0.0f);
     conditional_cdf_.assign(static_cast<size_t>(h) * (w + 1), 0.0f);
     row_integrals_.assign(h, 0.0f);
 
+    // 1) Raw per-pixel luminance
+    std::vector<float> raw_lum(static_cast<size_t>(h) * w, 0.0f);
+    double sum_lum = 0.0;
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            Vec3 c = vmax(img_.at(x, y) * scale_, Vec3(0.0f));
+            float l = c.luminance();
+            raw_lum[static_cast<size_t>(y) * w + x] = l;
+            sum_lum += static_cast<double>(l);
+        }
+    }
+    float lum_floor = static_cast<float>((sum_lum / std::max<size_t>(1, raw_lum.size())) * 1e-4);
+
+    // 2) Bilinear-support 3x3 max filter on luminance before building the CDF:
+    // Because sample_bilinear(u,v) blends pixels in [x-1..x+1]x[y-1..y+1], filtering the
+    // PDF weights guarantees Li.lum / pdf_weight <= 1 everywhere (eliminating 10,000x+
+    // sun-border firefly spikes while remaining 100% mathematically unbiased!).
     double total = 0.0;
     for (int y = 0; y < h; ++y) {
         // Jacobian solid-angle weight:
@@ -85,9 +103,18 @@ void EnvMap::build_distribution() {
         row_cdf[0] = 0.0f;
         double row_sum = 0.0;
         for (int x = 0; x < w; ++x) {
-            // Luminance + tiny floor to avoid zero-probability holes on dim sky regions
-            Vec3 c = vmax(img_.at(x, y) * scale_, Vec3(0.0f));
-            float val = c.luminance() * sin_theta;
+            float max_l = lum_floor;
+            for (int dy = -1; dy <= 1; ++dy) {
+                int yy = std::clamp(y + dy, 0, h - 1);
+                for (int dx = -1; dx <= 1; ++dx) {
+                    int xx = (proj_ == EnvMapProjection::LatLong)
+                        ? ((x + dx + w) % w)
+                        : std::clamp(x + dx, 0, w - 1);
+                    max_l = std::max(max_l, raw_lum[static_cast<size_t>(yy) * w + xx]);
+                }
+            }
+            float val = max_l * sin_theta;
+            pdf_weights_[static_cast<size_t>(y) * w + x] = val;
             row_sum += static_cast<double>(val);
             row_cdf[x + 1] = static_cast<float>(row_sum);
         }
@@ -182,12 +209,8 @@ LightSample EnvMap::sample(RNG& rng, EnvSamplingMode mode) const {
     float fx = (dx_cdf > 0.0f) ? (u.x - row_cdf[x]) / dx_cdf : 0.0f;
     float uu = (static_cast<float>(x) + clampf(fx, 0.0f, 0.999999f)) / static_cast<float>(w);
 
-    // Continuous 2D density p(u, v) = f(x, y) / total_integral
-    float sin_theta_cell = 1.0f;
-    if (proj_ == EnvMapProjection::LatLong) {
-        sin_theta_cell = std::sin(PI * (static_cast<float>(y) + 0.5f) / static_cast<float>(h));
-    }
-    float f_xy = vmax(img_.at(x, y) * scale_, Vec3(0.0f)).luminance() * sin_theta_cell;
+    // Continuous 2D density p(u, v) = pdf_weights_[y, x] / total_integral (exact match with CDF!)
+    float f_xy = pdf_weights_[static_cast<size_t>(y) * w + x];
     float pdf_uv = f_xy / std::max(1e-12f, total_integral_);
 
     Vec3 d_light;
@@ -225,7 +248,7 @@ float EnvMap::pdf_li(const Vec3& world_dir, EnvSamplingMode mode) const {
         Vec2 uv = equal_area_sphere_to_square(d);
         int x = std::clamp(static_cast<int>(uv.x * w), 0, w - 1);
         int y = std::clamp(static_cast<int>(uv.y * h), 0, h - 1);
-        float f_xy = vmax(img_.at(x, y) * scale_, Vec3(0.0f)).luminance();
+        float f_xy = pdf_weights_[static_cast<size_t>(y) * w + x];
         float pdf_uv = f_xy / std::max(1e-12f, total_integral_);
         return pdf_uv * INV_4PI;
     } else {
@@ -236,8 +259,7 @@ float EnvMap::pdf_li(const Vec3& world_dir, EnvSamplingMode mode) const {
         if (phi < 0.0f) phi += TWO_PI;
         int x = std::clamp(static_cast<int>(phi * INV_2PI * w), 0, w - 1);
         int y = std::clamp(static_cast<int>(theta * INV_PI * h), 0, h - 1);
-        float sin_t_cell = std::sin(PI * (static_cast<float>(y) + 0.5f) / static_cast<float>(h));
-        float f_xy = vmax(img_.at(x, y) * scale_, Vec3(0.0f)).luminance() * sin_t_cell;
+        float f_xy = pdf_weights_[static_cast<size_t>(y) * w + x];
         float pdf_uv = f_xy / std::max(1e-12f, total_integral_);
         return pdf_uv / (2.0f * PI * PI * sin_t);
     }

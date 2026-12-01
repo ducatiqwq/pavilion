@@ -56,6 +56,48 @@ LightSample AreaLight::sample(const Vec3& ref_p, const std::vector<TriangleMesh>
     LightSample s;
     if (total_area <= 1e-10f) return s;
 
+    if (shape_type == ShapeType::Sphere) {
+        Vec3 to_center = sphere_center - ref_p;
+        float dc2 = to_center.length_sq();
+        float r2 = sphere_radius * sphere_radius;
+
+        // Exact solid-angle cone sampling when shading point is strictly outside the sphere!
+        // Guarantees 100% visible front-cap hits and constant solid-angle PDF (zero grazing spikes).
+        if (dc2 > r2 * 1.002f) {
+            float dc = std::sqrt(dc2);
+            Vec3 wc = to_center / dc;
+            float sin2_theta_max = std::min(1.0f, r2 / dc2);
+            float cos_theta_max = safe_sqrt(1.0f - sin2_theta_max);
+            // Numerically stable 1 - cos_theta_max even for tiny distant spheres
+            float one_minus_cos = (sin2_theta_max < 1e-3f)
+                ? (sin2_theta_max / (1.0f + cos_theta_max))
+                : (1.0f - cos_theta_max);
+            if (one_minus_cos <= 1e-12f) return s;
+
+            Vec2 u = rng.next_2d();
+            float cos_theta = 1.0f - u.x * one_minus_cos;
+            float sin2_theta = std::max(0.0f, 1.0f - cos_theta * cos_theta);
+            float sin_theta = std::sqrt(sin2_theta);
+            float phi = TWO_PI * u.y;
+
+            ONB onb(wc);
+            Vec3 wi = normalize(onb.to_world(Vec3(sin_theta * std::cos(phi),
+                                                  sin_theta * std::sin(phi),
+                                                  cos_theta)));
+
+            // Exact distance along wi to front surface of sphere
+            float disc = std::max(0.0f, r2 - dc2 * sin2_theta);
+            float dist = std::max(1e-4f, dc * cos_theta - std::sqrt(disc));
+
+            s.wi = wi;
+            s.dist = dist;
+            s.Li = radiance;
+            s.pdf = 1.0f / (TWO_PI * one_minus_cos);
+            s.is_delta = false;
+            return s;
+        }
+    }
+
     Vec3 p_light, n_light;
     if (shape_type == ShapeType::TriangleMesh) {
         const TriangleMesh& mesh = meshes[mesh_id];
@@ -78,7 +120,7 @@ LightSample AreaLight::sample(const Vec3& ref_p, const std::vector<TriangleMesh>
         p_light = p0 * b0 + p1 * b1 + p2 * b2;
         n_light = normalize(cross(p1 - p0, p2 - p0));
     } else {
-        // Uniform sphere surface sampling (exact area PDF = 1 / (4*pi*r^2))
+        // Fallback when shading point is inside/on sphere surface
         Vec3 dir = uniform_sample_sphere(rng.next_2d());
         p_light = sphere_center + dir * sphere_radius;
         n_light = dir;
@@ -106,6 +148,22 @@ LightSample AreaLight::sample(const Vec3& ref_p, const std::vector<TriangleMesh>
 
 float AreaLight::pdf_li(const Vec3& ref_p, const Vec3& p_light, const Vec3& n_light) const {
     if (total_area <= 1e-10f) return 0.0f;
+
+    if (shape_type == ShapeType::Sphere) {
+        Vec3 to_center = sphere_center - ref_p;
+        float dc2 = to_center.length_sq();
+        float r2 = sphere_radius * sphere_radius;
+        if (dc2 > r2 * 1.002f) {
+            float sin2_theta_max = std::min(1.0f, r2 / dc2);
+            float cos_theta_max = safe_sqrt(1.0f - sin2_theta_max);
+            float one_minus_cos = (sin2_theta_max < 1e-3f)
+                ? (sin2_theta_max / (1.0f + cos_theta_max))
+                : (1.0f - cos_theta_max);
+            if (one_minus_cos <= 1e-12f) return 0.0f;
+            return 1.0f / (TWO_PI * one_minus_cos);
+        }
+    }
+
     Vec3 diff = p_light - ref_p;
     float dist2 = diff.length_sq();
     if (dist2 < 1e-10f) return 0.0f;

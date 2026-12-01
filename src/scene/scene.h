@@ -32,6 +32,7 @@ public:
     Vec3 background_color = Vec3(0.0f);
     float default_exposure = 1.0f;
     bool has_dispersive_material = false;
+    bool has_shadow_transparent = false;
 
     Camera camera;
     BVH bvh;
@@ -40,6 +41,7 @@ public:
     int add_texture(const Texture& t) { textures.push_back(t); return static_cast<int>(textures.size()) - 1; }
     int add_material(const Material& m) {
         if (m.dispersion.model != DispersionModel::None) has_dispersive_material = true;
+        if (m.shadow_transparent) has_shadow_transparent = true;
         materials.push_back(m);
         return static_cast<int>(materials.size()) - 1;
     }

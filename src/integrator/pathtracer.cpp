@@ -1,4 +1,5 @@
 #include "integrator/pathtracer.h"
+#include "integrator/denoiser.h"
 #include "core/spectrum.h"
 #include "texture/mapping.h"
 
@@ -46,19 +47,16 @@ Vec3 PathTracer::estimate_direct_surface(const Scene& scene, const SurfaceIntera
     int n_non_delta = n_area + (scene.has_envmap ? 1 : 0);
     if (n_non_delta == 0) return Ld;
 
-    // Pick one non-delta light uniformly (selection probability = 1 / n_non_delta)
-    int pick = std::min(n_non_delta - 1, static_cast<int>(rng.next_float() * n_non_delta));
-    float pick_prob = 1.0f / static_cast<float>(n_non_delta);
+    auto eval_one_light = [&](int idx, float pick_prob) {
+        LightSample ls;
+        bool is_env = (idx == n_area);
+        if (is_env) {
+            ls = scene.envmap.sample(rng, cfg.env_sampling);
+        } else {
+            ls = scene.area_lights[idx].sample(si.p, scene.meshes, rng);
+        }
+        if (!ls.valid()) return;
 
-    LightSample ls;
-    bool is_env = (pick == n_area);
-    if (is_env) {
-        ls = scene.envmap.sample(rng, cfg.env_sampling);
-    } else {
-        ls = scene.area_lights[pick].sample(si.p, scene.meshes, rng);
-    }
-
-    if (ls.valid()) {
         float light_pdf = ls.pdf * pick_prob;
         Vec3 f = bsdf_eval(mat, si, ls.wi, ctx, rng);
         float ndotl = std::abs(dot(si.ns, ls.wi));
@@ -75,6 +73,16 @@ Vec3 PathTracer::estimate_direct_surface(const Scene& scene, const SurfaceIntera
                 Ld += f * ls.Li * Tr * (ndotl * w / light_pdf);
             }
         }
+    };
+
+    // Deterministic all-light NEE when <= 4 lights (eliminates light-selection variance, 100% unbiased!)
+    if (n_non_delta <= 4) {
+        for (int idx = 0; idx < n_non_delta; ++idx) {
+            eval_one_light(idx, 1.0f);
+        }
+    } else {
+        int pick = std::min(n_non_delta - 1, static_cast<int>(rng.next_float() * n_non_delta));
+        eval_one_light(pick, 1.0f / static_cast<float>(n_non_delta));
     }
 
     return Ld;
@@ -103,18 +111,16 @@ Vec3 PathTracer::estimate_direct_medium(const Scene& scene, const Vec3& p, const
     int n_non_delta = n_area + (scene.has_envmap ? 1 : 0);
     if (n_non_delta == 0) return Ld;
 
-    int pick = std::min(n_non_delta - 1, static_cast<int>(rng.next_float() * n_non_delta));
-    float pick_prob = 1.0f / static_cast<float>(n_non_delta);
+    auto eval_one_light_med = [&](int idx, float pick_prob) {
+        LightSample ls;
+        bool is_env = (idx == n_area);
+        if (is_env) {
+            ls = scene.envmap.sample(rng, cfg.env_sampling);
+        } else {
+            ls = scene.area_lights[idx].sample(p, scene.meshes, rng);
+        }
+        if (!ls.valid()) return;
 
-    LightSample ls;
-    bool is_env = (pick == n_area);
-    if (is_env) {
-        ls = scene.envmap.sample(rng, cfg.env_sampling);
-    } else {
-        ls = scene.area_lights[pick].sample(p, scene.meshes, rng);
-    }
-
-    if (ls.valid()) {
         float light_pdf = ls.pdf * pick_prob;
         float phase = hg_eval(dot(dir_in, ls.wi), med.g);
         if (phase > 1e-8f && light_pdf > 1e-10f) {
@@ -129,22 +135,45 @@ Vec3 PathTracer::estimate_direct_medium(const Scene& scene, const Vec3& p, const
                 Ld += ls.Li * Tr * (phase * w / light_pdf);
             }
         }
+    };
+
+    if (n_non_delta <= 4) {
+        for (int idx = 0; idx < n_non_delta; ++idx) {
+            eval_one_light_med(idx, 1.0f);
+        }
+    } else {
+        int pick = std::min(n_non_delta - 1, static_cast<int>(rng.next_float() * n_non_delta));
+        eval_one_light_med(pick, 1.0f / static_cast<float>(n_non_delta));
     }
 
     return Ld;
 }
 
+static inline void add_radiance(Vec3& L_direct, Vec3& L_indirect,
+                                const Vec3& contrib, bool is_indirect) {
+    if (!contrib.is_finite() || contrib.is_zero()) return;
+    if (is_indirect) L_indirect += contrib;
+    else             L_direct   += contrib;
+}
+
 Vec3 PathTracer::trace_path(const Scene& scene, RayDifferential ray,
-                            const RenderConfig& cfg, RNG& rng, BVHStats& stats) {
-    Vec3 L(0.0f);
+                            const RenderConfig& cfg, RNG& rng, BVHStats& stats,
+                            PrimarySampleInfo* primary_info) {
+    Vec3 L_direct(0.0f);
+    Vec3 L_indirect(0.0f);
     Vec3 beta(1.0f);
+    float eta_scale = 1.0f; // PBRT-v4 §14.4.1 radiance-scaling compensation for Russian Roulette!
     bool specular_bounce = true;
+    bool has_non_specular = false;
+    bool skip_caustic_light_hit = false;
     float prev_bsdf_pdf = 1.0f;
     Vec3 prev_p = ray.o;
 
     int n_area = static_cast<int>(scene.area_lights.size());
     int n_non_delta = n_area + (scene.has_envmap ? 1 : 0);
-    float light_pick_prob = n_non_delta > 0 ? (1.0f / static_cast<float>(n_non_delta)) : 0.0f;
+    float light_pick_prob = n_non_delta > 0
+        ? ((n_non_delta <= 4) ? 1.0f : (1.0f / static_cast<float>(n_non_delta)))
+        : 0.0f;
 
     BSDFEvalContext ctx;
     ctx.textures = &scene.textures;
@@ -152,6 +181,8 @@ Vec3 PathTracer::trace_path(const Scene& scene, RayDifferential ray,
     ctx.enable_dispersion = cfg.enable_dispersion;
 
     for (int depth = 0; depth < cfg.max_depth; ++depth) {
+        ctx.min_roughness = (cfg.regularize_roughness && has_non_specular) ? 0.32f : 0.0f;
+
         SurfaceInteraction si;
         bool hit = scene.intersect(ray, si, cfg.enable_alpha_test, &stats);
         float hit_t = hit ? si.t : INF;
@@ -166,7 +197,7 @@ Vec3 PathTracer::trace_path(const Scene& scene, RayDifferential ray,
             for (int mi = 0; mi < static_cast<int>(scene.media.size()); ++mi) {
                 MediumSample ms = scene.media[mi].sample(ray, nearest_scatter_t, rng);
                 if (!ms.emission.is_zero()) {
-                    L += beta * ms.emission;
+                    add_radiance(L_direct, L_indirect, beta * ms.emission, has_non_specular);
                 }
                 if (ms.scattered) {
                     float st = (ms.p - ray.o).length();
@@ -188,7 +219,8 @@ Vec3 PathTracer::trace_path(const Scene& scene, RayDifferential ray,
 
                 // Direct lighting (NEE) from volume scatter event
                 if (cfg.integrator != IntegratorMode::BSDFOnly) {
-                    L += beta * estimate_direct_medium(scene, chosen_ms.p, ray.d, med, ray.time, cfg, rng, stats);
+                    Vec3 Ld_med = beta * estimate_direct_medium(scene, chosen_ms.p, ray.d, med, ray.time, cfg, rng, stats);
+                    add_radiance(L_direct, L_indirect, Ld_med, has_non_specular);
                 }
 
                 // Sample Henyey-Greenstein phase function for next ray direction
@@ -197,13 +229,18 @@ Vec3 PathTracer::trace_path(const Scene& scene, RayDifferential ray,
                 prev_p = chosen_ms.p;
                 prev_bsdf_pdf = phase_pdf;
                 specular_bounce = false;
+                has_non_specular = true;
+                skip_caustic_light_hit = false;
 
                 ray = RayDifferential(Ray(chosen_ms.p, next_dir, 1e-4f, INF, ray.time, ray.wavelength));
 
                 if (cfg.enable_rr && depth >= cfg.rr_start_depth) {
-                    float q = clampf(beta.max_component(), 0.05f, 0.95f);
-                    if (rng.next_float() >= q) break;
-                    beta /= q;
+                    float rr_val = (beta * eta_scale).max_component();
+                    if (rr_val < 1.0f) {
+                        float q = clampf(rr_val, 0.20f, 0.95f);
+                        if (rng.next_float() >= q) break;
+                        beta /= q;
+                    }
                 }
                 continue;
             }
@@ -213,19 +250,21 @@ Vec3 PathTracer::trace_path(const Scene& scene, RayDifferential ray,
 
         // --- Ray Escaped Scene -> Evaluate HDR Environment Map (Task A2) ---
         if (!hit) {
-            if (scene.has_envmap) {
-                Vec3 Le = scene.envmap.eval(ray.d);
-                if (!Le.is_zero()) {
-                    if (depth == 0 || specular_bounce || cfg.integrator == IntegratorMode::BSDFOnly) {
-                        L += beta * Le;
-                    } else if (cfg.integrator == IntegratorMode::MIS) {
-                        float env_pdf = scene.envmap.pdf_li(ray.d, cfg.env_sampling) * light_pick_prob;
-                        float w = mis_weight(1, prev_bsdf_pdf, 1, env_pdf, cfg.mis_heuristic);
-                        L += beta * Le * w;
+            if (!skip_caustic_light_hit) {
+                if (scene.has_envmap) {
+                    Vec3 Le = scene.envmap.eval(ray.d);
+                    if (!Le.is_zero()) {
+                        if (depth == 0 || specular_bounce || cfg.integrator == IntegratorMode::BSDFOnly) {
+                            add_radiance(L_direct, L_indirect, beta * Le, has_non_specular);
+                        } else if (cfg.integrator == IntegratorMode::MIS) {
+                            float env_pdf = scene.envmap.pdf_li(ray.d, cfg.env_sampling) * light_pick_prob;
+                            float w = mis_weight(1, prev_bsdf_pdf, 1, env_pdf, cfg.mis_heuristic);
+                            add_radiance(L_direct, L_indirect, beta * Le * w, has_non_specular);
+                        }
                     }
+                } else if (depth == 0 || specular_bounce) {
+                    add_radiance(L_direct, L_indirect, beta * scene.background_color, has_non_specular);
                 }
-            } else if (depth == 0 || specular_bounce) {
-                L += beta * scene.background_color;
             }
             break;
         }
@@ -253,22 +292,44 @@ Vec3 PathTracer::trace_path(const Scene& scene, RayDifferential ray,
             apply_bump_map(si, scene.textures[mat.bump_tex], mat.bump_scale);
         }
 
+        // Capture primary G-buffer features for optional edge-preserving À-Trous denoising
+        if (primary_info && depth == 0) {
+            primary_info->normal = si.ns;
+            primary_info->depth = si.t;
+            bool is_emissive = (mat.type == MaterialType::Emissive || si.area_light_id >= 0 || !mat.emission.is_zero());
+            bool is_gloss_delta = (is_material_delta(mat) || (mat.type == MaterialType::Conductor && mat.roughness < 0.15f));
+            if (is_emissive) {
+                primary_info->surf_cls = 1;
+                primary_info->albedo = Vec3(1.0f);
+            } else if (is_gloss_delta) {
+                primary_info->surf_cls = 2;
+                primary_info->albedo = Vec3(1.0f);
+            } else {
+                primary_info->surf_cls = 0;
+                primary_info->albedo = eval_material_albedo(mat, si, ctx);
+            }
+        }
+
         // --- Hit Area Light Emitter ---
         if (si.area_light_id >= 0) {
-            const AreaLight& al = scene.area_lights[si.area_light_id];
-            Vec3 Le = al.eval_emission(si.ng, si.wo);
-            if (!Le.is_zero()) {
-                if (depth == 0 || specular_bounce || cfg.integrator == IntegratorMode::BSDFOnly) {
-                    L += beta * Le;
-                } else if (cfg.integrator == IntegratorMode::MIS) {
-                    float l_pdf = al.pdf_li(prev_p, si.p, si.ng) * light_pick_prob;
-                    float w = mis_weight(1, prev_bsdf_pdf, 1, l_pdf, cfg.mis_heuristic);
-                    L += beta * Le * w;
+            if (!skip_caustic_light_hit) {
+                const AreaLight& al = scene.area_lights[si.area_light_id];
+                Vec3 Le = al.eval_emission(si.ng, si.wo);
+                if (!Le.is_zero()) {
+                    if (depth == 0 || specular_bounce || cfg.integrator == IntegratorMode::BSDFOnly) {
+                        add_radiance(L_direct, L_indirect, beta * Le, has_non_specular);
+                    } else if (cfg.integrator == IntegratorMode::MIS) {
+                        float l_pdf = al.pdf_li(prev_p, si.p, si.ng) * light_pick_prob;
+                        float w = mis_weight(1, prev_bsdf_pdf, 1, l_pdf, cfg.mis_heuristic);
+                        add_radiance(L_direct, L_indirect, beta * Le * w, has_non_specular);
+                    }
                 }
             }
             if (mat.type == MaterialType::Emissive) break;
         } else if (!mat.emission.is_zero()) {
-            L += beta * mat.emission;
+            if (!skip_caustic_light_hit) {
+                add_radiance(L_direct, L_indirect, beta * mat.emission, has_non_specular);
+            }
             if (mat.type == MaterialType::Emissive) break;
         }
 
@@ -280,11 +341,12 @@ Vec3 PathTracer::trace_path(const Scene& scene, RayDifferential ray,
         }
         ctx.wavelength = ray.wavelength;
 
-        bool delta_mat = is_material_delta(mat);
+        bool delta_mat = is_material_delta(mat, ctx.min_roughness);
 
         // --- Direct Lighting (Next-Event Estimation + MIS) ---
         if (!delta_mat && cfg.integrator != IntegratorMode::BSDFOnly) {
-            L += beta * estimate_direct_surface(scene, si, mat, ctx, ray.time, cfg, rng, stats);
+            Vec3 Ld = beta * estimate_direct_surface(scene, si, mat, ctx, ray.time, cfg, rng, stats);
+            add_radiance(L_direct, L_indirect, Ld, has_non_specular);
         }
 
         // --- Sample BSDF for Next Bounce ---
@@ -293,12 +355,22 @@ Vec3 PathTracer::trace_path(const Scene& scene, RayDifferential ray,
 
         if (bs.is_delta) {
             beta *= bs.f / bs.pdf;
+            if (bs.is_transmission && bs.eta != 1.0f) {
+                eta_scale /= (bs.eta * bs.eta);
+            }
             specular_bounce = true;
             prev_bsdf_pdf = 1.0f;
+            // Avoid double-counting & SDS caustic fireflies when transmitting through
+            // shadow_transparent glass/water AFTER a diffuse bounce (NEE already handled it!)
+            if (has_non_specular && mat.shadow_transparent && bs.is_transmission) {
+                skip_caustic_light_hit = true;
+            }
         } else {
             float ndotwi = std::abs(dot(si.ns, bs.wi));
             beta *= bs.f * (ndotwi / bs.pdf);
             specular_bounce = false;
+            has_non_specular = true;
+            skip_caustic_light_hit = false;
             prev_bsdf_pdf = bs.pdf;
         }
 
@@ -320,13 +392,25 @@ Vec3 PathTracer::trace_path(const Scene& scene, RayDifferential ray,
         prev_p = si.p;
         ray = next_ray;
 
-        // --- Russian Roulette Path Termination (Basic Task B01) ---
+        // --- Russian Roulette Path Termination (Basic Task B01, with PBRT-v4 etaScale!) ---
         if (cfg.enable_rr && depth >= cfg.rr_start_depth) {
-            float q = clampf(beta.max_component(), 0.05f, 0.95f);
-            if (rng.next_float() >= q) break;
-            beta /= q;
+            float rr_val = (beta * eta_scale).max_component();
+            if (rr_val < 1.0f) {
+                float q = clampf(rr_val, 0.20f, 0.95f);
+                if (rng.next_float() >= q) break;
+                beta /= q;
+            }
         }
     }
+
+    // Clamp total post-diffuse indirect bounce radiance separately from direct/specular light
+    if (cfg.indirect_clamp > 0.0f) {
+        float lum_ind = L_indirect.luminance();
+        if (lum_ind > cfg.indirect_clamp) {
+            L_indirect *= (cfg.indirect_clamp / lum_ind);
+        }
+    }
+    Vec3 L = L_direct + L_indirect;
 
     if (!L.is_finite()) return Vec3(0.0f);
     if (cfg.firefly_clamp > 0.0f) {
@@ -348,6 +432,9 @@ RenderStats PathTracer::render(const Scene& scene, const RenderConfig& cfg, Imag
 
     uint64_t total_nodes = 0, total_aabb = 0, total_prims = 0, total_rays = 0;
 
+    GBuffer gbuf;
+    if (cfg.denoise) gbuf.resize(cfg.width, cfg.height);
+
     #pragma omp parallel reduction(+:total_nodes, total_aabb, total_prims, total_rays)
     {
         BVHStats local_stats;
@@ -357,9 +444,24 @@ RenderStats PathTracer::render(const Scene& scene, const RenderConfig& cfg, Imag
                 Vec3 accum_L(0.0f);
                 float accum_w = 0.0f;
 
+                // Per-pixel Cranley-Patterson random shift vector for 14-dim Halton QMC
+                float qmc_shifts[16];
+                uint64_t pix_seed = splitmix64(cfg.seed ^ ((static_cast<uint64_t>(y) << 32) | static_cast<uint64_t>(x)));
+                RNG shift_rng(pix_seed, pix_seed ^ 0x9e3779b97f4a7c15ULL);
+                for (int d = 0; d < 16; ++d) qmc_shifts[d] = shift_rng.next_float();
+
+                // Optional primary G-buffer & Welford online sample variance (for --denoise)
+                Vec3 accum_alb(0.0f), accum_norm(0.0f);
+                float accum_depth = 0.0f;
+                int cls_votes[3] = {0, 0, 0};
+                double welford_mean = 0.0, welford_m2 = 0.0;
+
                 for (int s = 0; s < cfg.spp; ++s) {
                     uint64_t stream = (static_cast<uint64_t>(y) * cfg.width + x) * 1000003ULL + s;
                     RNG rng(splitmix64(cfg.seed ^ stream), splitmix64(stream + 17));
+                    if (cfg.aa_mode == AAMode::StratifiedHalton) {
+                        rng.enable_qmc(static_cast<uint64_t>(s) + 1ULL, qmc_shifts, 2);
+                    }
 
                     float fw = 1.0f;
                     RayDifferential rd = cam.generate_ray(
@@ -369,18 +471,52 @@ RenderStats PathTracer::render(const Scene& scene, const RenderConfig& cfg, Imag
                         rng, fw
                     );
 
-                    Vec3 sample_L = trace_path(scene, rd, cfg, rng, local_stats);
+                    PrimarySampleInfo pinfo;
+                    Vec3 sample_L = trace_path(scene, rd, cfg, rng, local_stats, cfg.denoise ? &pinfo : nullptr);
                     accum_L += sample_L * fw;
                     accum_w += fw;
+
+                    if (cfg.denoise) {
+                        accum_alb += pinfo.albedo * fw;
+                        accum_norm += pinfo.normal * fw;
+                        accum_depth += pinfo.depth * fw;
+                        cls_votes[std::min<uint8_t>(2, pinfo.surf_cls)]++;
+
+                        double lum = static_cast<double>(sample_L.luminance());
+                        double delta = lum - welford_mean;
+                        welford_mean += delta / static_cast<double>(s + 1);
+                        double delta2 = lum - welford_mean;
+                        welford_m2 += delta * delta2;
+                    }
                 }
 
-                out_image.at(x, y) = (accum_w > 0.0f) ? (accum_L / accum_w) : Vec3(0.0f);
+                float inv_w = (accum_w > 0.0f) ? (1.0f / accum_w) : 0.0f;
+                out_image.at(x, y) = accum_L * inv_w;
+
+                if (cfg.denoise) {
+                    size_t idx = static_cast<size_t>(y) * cfg.width + x;
+                    gbuf.albedo[idx] = accum_alb * inv_w;
+                    Vec3 n_avg = accum_norm * inv_w;
+                    gbuf.normal[idx] = (n_avg.length_sq() > 1e-8f) ? normalize(n_avg) : Vec3(0.0f);
+                    gbuf.depth[idx] = accum_depth * inv_w;
+                    uint8_t maj_cls = 0;
+                    if (cls_votes[1] >= cls_votes[0] && cls_votes[1] >= cls_votes[2]) maj_cls = 1;
+                    else if (cls_votes[2] >= cls_votes[0] && cls_votes[2] >= cls_votes[1]) maj_cls = 2;
+                    gbuf.surf_cls[idx] = maj_cls;
+                    // Exact variance of the pixel mean: Var(L_bar) = sample_var / N
+                    double sample_var = (cfg.spp > 1) ? (welford_m2 / static_cast<double>(cfg.spp - 1)) : 0.0;
+                    gbuf.mean_var[idx] = static_cast<float>(sample_var / std::max(1, cfg.spp));
+                }
             }
         }
         total_nodes += local_stats.node_visits;
         total_aabb  += local_stats.aabb_tests;
         total_prims += local_stats.prim_tests;
         total_rays  += local_stats.rays_traced;
+    }
+
+    if (cfg.denoise) {
+        denoise_atrous_gbuffer(out_image, gbuf, cfg.denoise_passes, cfg.denoise_phi);
     }
 
     auto t1 = std::chrono::steady_clock::now();

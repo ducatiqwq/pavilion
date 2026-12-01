@@ -58,7 +58,8 @@ private:
     Transform world_to_light_;
     Vec3 scale_ = Vec3(1.0f);
 
-    // 2D piecewise-constant importance distribution
+    // 2D piecewise-constant importance distribution (3x3 bilinear-support filtered weights)
+    std::vector<float> pdf_weights_;     // size H * W (filtered luminance * sin_theta)
     std::vector<float> marginal_cdf_;    // size H + 1
     std::vector<float> conditional_cdf_; // size H * (W + 1)
     std::vector<float> row_integrals_;   // size H

@@ -1,6 +1,6 @@
 # Barcelona Pavilion — Pure C++17 CPU Physically Based Path Tracer
 
-![Barcelona Pavilion Daylight — 1600x850 @ 512 spp](results/pavilion/pavilion_day.png)
+![Barcelona Pavilion Daylight — 1600x850 @ 1024 spp](results/pavilion/pavilion_day.png)
 
 A complete, concise, high-performance **CPU multithreaded physically based path tracer** written entirely **from scratch in pure C++17** with **zero third-party C++ libraries** (standard C++17 + OpenMP only), built for **Advanced Computer Graphics (Topic 1: Image Rendering — Barcelona Pavilion)**.
 
@@ -10,11 +10,11 @@ Our renderer ingests the full **5.31M unique / 97.20M instanced-triangle** PBRT-
 
 ## Visual Highlights
 
-| Daylight (`pavilion_day`, 1600×850 @ 512 spp, 48.5 s) | Custom Golden Hour (`pavilion_warm`, 1600×850 @ 512 spp, 50.9 s) |
+| Daylight (`pavilion_day`, 1600×850 @ 1024 spp, 148.9 s) | Custom Golden Hour (`pavilion_warm`, 1600×850 @ 1024 spp, 162.7 s) |
 |---|---|
 | ![Pavilion Day](results/pavilion/pavilion_day.png) | ![Pavilion Warm](results/pavilion/pavilion_warm.png) |
 
-| Architectural Night (`pavilion_night`, 1600×850 @ 512 spp, 45.9 s) | Morning Courtyard Mist (`pavilion_mist`, 1280×680 @ 256 spp, 18.5 s) |
+| Architectural Night (`pavilion_night`, 1600×850 @ 1024 spp, 300.7 s) | Morning Courtyard Mist (`pavilion_mist`, 1280×680 @ 512 spp, 56.1 s) |
 |---|---|
 | ![Pavilion Night](results/pavilion/pavilion_night.png) | ![Pavilion Mist](results/pavilion/pavilion_mist.png) |
 
@@ -60,7 +60,7 @@ pavilion/
 │   ├── camera/                  # camera.h/.cpp (PBRT camera, AA Halton/Filters, Thin-Lens DoF, Shutter Motion Blur, Ray Diffs)
 │   ├── medium/                  # medium.h/.cpp (Homogeneous B5, Inhomogeneous Delta/Ratio Tracking B6, Volumetric Emission B7)
 │   ├── scene/                   # ply_loader.h/.cpp, pbrt_loader.h/.cpp, scene.h/.cpp, test_scenes.h/.cpp (25 scenes!)
-│   ├── integrator/              # pathtracer.h/.cpp (Unified MIS/RR/Alpha-Shadow/Dispersion/Volumetric Path Tracer)
+│   ├── integrator/              # pathtracer.h/.cpp (Unified MIS/RR+etaScale/QMC/Regularization), denoiser.h/.cpp (G-Buffer À-Trous)
 │   └── main.cpp                 # Unified CLI + --verify-bvh, --verify-volume, --verify-furnace
 ├── assets/                      # Official barcelona-pavilion/ (138 files) + referenced landscape/ trees (35 files)
 ├── scripts/
@@ -99,8 +99,9 @@ cmake --build build -j
 # List all 25 scenes
 ./build/pavilion_pt --list-scenes
 
-# Render Barcelona Pavilion Daylight (1600x850 @ 512 spp)
-./build/pavilion_pt --scene pavilion_day --width 1600 --height 850 --spp 512 --out results/pavilion/pavilion_day
+# Render Barcelona Pavilion Daylight (1600x850 @ 1024 spp with variance reduction + G-buffer À-Trous polish)
+./build/pavilion_pt --scene pavilion_day --width 1600 --height 850 --spp 1024 --max-depth 10 \
+  --rr-start 5 --regularize --indirect-clamp 2.5 --clamp 25 --denoise --out results/pavilion/pavilion_day
 
 # Or reproduce EVERY single benchmark, comparison strip, and Pavilion render end-to-end:
 ./scripts/run_all_experiments.sh

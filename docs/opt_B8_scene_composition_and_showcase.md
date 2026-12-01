@@ -22,48 +22,50 @@ Rather than producing a single flat render, we curated **four distinct atmospher
 ### 2.1 Side-by-Side Lighting & Atmosphere Comparison
 ![Barcelona Pavilion 4-Way Lighting Comparison](../results/comparisons/cmp_b8_pavilion_lighting.png)
 
-### 2.2 Full-Resolution Renders (`1600×850` @ 512 SPP on 192 CPU Threads)
+### 2.2 Full-Resolution Renders (`1600×850` @ 1024 SPP on 192 CPU Threads)
+
+All Pavilion hero and close-up renders leverage our full physically grounded variance-reduction pipeline: 3×3 bilinear-support max-filtered HDR EnvMap CDF (eliminating sun-border $L_i/p$ spikes), solid-angle cone sphere light sampling, deterministic all-light NEE ($\le 4$ lights), PBRT-v4 $\eta^2$ `etaScale` Russian Roulette compensation, Cranley-Patterson 14-dim Halton QMC path dimensions, Fresnel shadow-ray transmission across thin architectural glass & pool water, Kaplanyan path roughness regularization (`--regularize`), separate indirect bounce clamping (`--indirect-clamp`), and our pure-C++17 albedo-demodulated variance-guided À-Trous wavelet denoiser (`--denoise`).
 
 | View | Resolution & SPP | Render Time | Throughput | Key Highlighted Features |
 |---|---|---:|---:|---|
-| **`pavilion_day`** | `1600×850`, 512 spp | **48.49 s** | **114.18 Mrays/s** | Official daylight (`sky.exr`, ISO 500), crisp sun shadows, refracted pebbles, alpha foliage |
-| **`pavilion_warm`** | `1600×850`, 512 spp | **50.88 s** | **112.64 Mrays/s** | Custom low-angle golden-hour HDR sky (`sky_warm.pfm`), custom diagonal composition, amber reflections |
-| **`pavilion_night`** | `1600×850`, 512 spp | **45.93 s** | **122.08 Mrays/s** | Midnight sky (`night.exr`, ISO 250) + 3500 K interior blackbody lights + 2500 K floating pool lantern |
-| **`pavilion_mist`** | `1280×680`, 256 spp | **18.50 s** | **95.87 Mrays/s** | Unbiased Delta/Ratio-tracked inhomogeneous morning mist (`HeightFogFBM`, B6) across courtyard |
+| **`pavilion_day`** | `1600×850`, 1024 spp | **148.88 s** | **102.36 Mrays/s** | Official daylight (`sky.exr`, ISO 500), crisp sun shadows, refracted pebbles, alpha foliage |
+| **`pavilion_warm`** | `1600×850`, 1024 spp | **162.72 s** | **100.47 Mrays/s** | Custom low-angle golden-hour HDR sky (`sky_warm.pfm`), custom diagonal composition, amber reflections |
+| **`pavilion_night`** | `1600×850`, 1024 spp | **300.66 s** | **108.45 Mrays/s** | Midnight sky (`night.exr`, ISO 250) + 3500 K interior blackbody lights + 2500 K floating pool lantern |
+| **`pavilion_mist`** | `1280×680`, 512 spp | **56.11 s** | **86.87 Mrays/s** | Unbiased Delta/Ratio-tracked inhomogeneous morning mist (`HeightFogFBM`, B6) across courtyard |
 
 #### Hero 1: Barcelona Pavilion — Crisp Mediterranean Daylight (`pavilion_day`)
 ```bash
-./build/pavilion_pt --scene pavilion_day --width 1600 --height 850 --spp 512 --max-depth 10 --clamp 25 --out results/pavilion/pavilion_day
+./build/pavilion_pt --scene pavilion_day --width 1600 --height 850 --spp 1024 --max-depth 10 --rr-start 5 --regularize --indirect-clamp 2.5 --clamp 25 --denoise --denoise-passes 3 --denoise-phi 2.2 --out results/pavilion/pavilion_day
 ```
 ![Barcelona Pavilion Daylight 1600x850](../results/pavilion/pavilion_day.png)
 
 #### Hero 2: Barcelona Pavilion — Custom Warm Golden Hour (`pavilion_warm`)
 ```bash
-./build/pavilion_pt --scene pavilion_warm --width 1600 --height 850 --spp 512 --max-depth 10 --clamp 25 --out results/pavilion/pavilion_warm
+./build/pavilion_pt --scene pavilion_warm --width 1600 --height 850 --spp 1024 --max-depth 10 --rr-start 5 --regularize --indirect-clamp 2.5 --clamp 25 --denoise --denoise-passes 3 --denoise-phi 2.2 --out results/pavilion/pavilion_warm
 ```
 ![Barcelona Pavilion Golden Hour 1600x850](../results/pavilion/pavilion_warm.png)
 
 #### Hero 3: Barcelona Pavilion — Architectural Night & Floating Candle Lantern (`pavilion_night`)
 ```bash
-./build/pavilion_pt --scene pavilion_night --width 1600 --height 850 --spp 512 --max-depth 10 --clamp 25 --out results/pavilion/pavilion_night
+./build/pavilion_pt --scene pavilion_night --width 1600 --height 850 --spp 1024 --max-depth 10 --rr-start 5 --regularize --indirect-clamp 1.0 --clamp 20 --denoise --denoise-passes 3 --denoise-phi 3.0 --out results/pavilion/pavilion_night
 ```
 ![Barcelona Pavilion Night 1600x850](../results/pavilion/pavilion_night.png)
 
 #### Hero 4: Barcelona Pavilion — Morning Courtyard Mist (`pavilion_mist`)
 ```bash
-./build/pavilion_pt --scene pavilion_mist --width 1280 --height 680 --spp 256 --max-depth 10 --clamp 20 --out results/pavilion/pavilion_mist
+./build/pavilion_pt --scene pavilion_mist --width 1280 --height 680 --spp 512 --max-depth 10 --rr-start 5 --regularize --indirect-clamp 2.5 --clamp 20 --denoise --denoise-passes 3 --denoise-phi 2.5 --out results/pavilion/pavilion_mist
 ```
 ![Barcelona Pavilion Morning Mist](../results/pavilion/pavilion_mist.png)
 
 ---
 
-## 3. Architectural Material Close-Ups (`960×600` @ 256 SPP)
+## 3. Architectural Material Close-Ups (`960×600` @ 512 SPP)
 
 ```bash
-./build/pavilion_pt --scene pavilion_closeup_pool       --width 960 --height 600 --spp 256 --out results/pavilion/pavilion_closeup_pool
-./build/pavilion_pt --scene pavilion_closeup_marble     --width 960 --height 600 --spp 256 --out results/pavilion/pavilion_closeup_marble
-./build/pavilion_pt --scene pavilion_closeup_travertine --width 960 --height 600 --spp 256 --out results/pavilion/pavilion_closeup_travertine
-./build/pavilion_pt --scene pavilion_closeup_travertine --procedural-travertine --width 960 --height 600 --spp 256 --out results/pavilion/pavilion_closeup_travertine_proc
+./build/pavilion_pt --scene pavilion_closeup_pool       --width 960 --height 600 --spp 512 --rr-start 5 --regularize --indirect-clamp 2.5 --clamp 25 --denoise --out results/pavilion/pavilion_closeup_pool
+./build/pavilion_pt --scene pavilion_closeup_marble     --width 960 --height 600 --spp 512 --rr-start 5 --regularize --indirect-clamp 2.5 --clamp 25 --denoise --out results/pavilion/pavilion_closeup_marble
+./build/pavilion_pt --scene pavilion_closeup_travertine --width 960 --height 600 --spp 512 --rr-start 5 --regularize --indirect-clamp 2.5 --clamp 25 --denoise --out results/pavilion/pavilion_closeup_travertine
+./build/pavilion_pt --scene pavilion_closeup_travertine --procedural-travertine --width 960 --height 600 --spp 512 --rr-start 5 --regularize --indirect-clamp 2.5 --clamp 25 --denoise --out results/pavilion/pavilion_closeup_travertine_proc
 ```
 
 ![Barcelona Pavilion Material Close-Ups](../results/comparisons/cmp_b8_pavilion_closeups.png)

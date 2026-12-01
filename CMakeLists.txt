@@ -26,6 +26,7 @@ set(SOURCES
     src/light/envmap.cpp
     src/medium/medium.cpp
     src/camera/camera.cpp
+    src/integrator/denoiser.cpp
     src/integrator/pathtracer.cpp
     src/scene/ply_loader.cpp
     src/scene/pbrt_loader.cpp

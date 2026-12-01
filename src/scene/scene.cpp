@@ -252,10 +252,47 @@ bool Scene::occluded(const Ray& ray, bool enable_alpha_test, BVHStats* stats) co
 
 Vec3 Scene::visibility_transmittance(const Ray& shadow_ray, bool enable_alpha_test,
                                      bool enable_volumes, RNG& rng, BVHStats* stats) const {
-    if (occluded(shadow_ray, enable_alpha_test, stats)) {
-        return Vec3(0.0f);
-    }
     Vec3 Tr(1.0f);
+
+    if (!has_shadow_transparent) {
+        if (occluded(shadow_ray, enable_alpha_test, stats)) {
+            return Vec3(0.0f);
+        }
+    } else {
+        // Architectural shadow-ray Fresnel transmission across thin glass panes & pool water
+        Ray cur = shadow_ray;
+        constexpr int MAX_HOPS = 8;
+        bool blocked = false;
+        for (int hop = 0; hop < MAX_HOPS; ++hop) {
+            SurfaceInteraction si;
+            if (!intersect(cur, si, enable_alpha_test, stats)) {
+                break; // Clear line of sight to light!
+            }
+            int mid = std::clamp(si.mat_id, 0, static_cast<int>(materials.size()) - 1);
+            const Material& mat = materials[mid];
+            if (!mat.shadow_transparent) {
+                blocked = true;
+                break;
+            }
+            float cos_i = std::abs(dot(si.ng, cur.d));
+            float F = fresnel_dielectric(cos_i, 1.0f, mat.ior);
+            Tr *= mat.base_color * (1.0f - F);
+            if (Tr.max_component() < 1e-4f) {
+                blocked = true;
+                break;
+            }
+            float step = si.t + 2e-4f;
+            if (std::isfinite(cur.t_max)) {
+                cur.t_max -= step;
+                if (cur.t_max <= 1e-4f) break;
+            }
+            cur.o = si.p + cur.d * 2e-4f;
+            cur.t_min = 1e-4f;
+            if (hop == MAX_HOPS - 1) blocked = true;
+        }
+        if (blocked) return Vec3(0.0f);
+    }
+
     if (enable_volumes) {
         for (const auto& med : media) {
             Tr *= med.transmittance(shadow_ray, shadow_ray.t_max, rng);

@@ -314,6 +314,11 @@ int main(int argc, char** argv) {
         else if (arg("--no-trees")) { sp.load_trees = false; }
         else if (arg("--exposure")) { cfg.exposure = next_flt(); custom_exposure = true; }
         else if (arg("--clamp")) { cfg.firefly_clamp = next_flt(); }
+        else if (arg("--indirect-clamp")) { cfg.indirect_clamp = next_flt(); }
+        else if (arg("--regularize")) { cfg.regularize_roughness = true; }
+        else if (arg("--denoise")) { cfg.denoise = true; }
+        else if (arg("--denoise-passes")) { cfg.denoise_passes = next_int(); }
+        else if (arg("--denoise-phi")) { cfg.denoise_phi = next_flt(); }
         else if (arg("--tonemap")) {
             std::string v = next_str();
             if (v == "reinhard") cfg.tonemap = ToneMapMode::Reinhard;

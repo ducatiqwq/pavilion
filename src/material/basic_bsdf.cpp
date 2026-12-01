@@ -24,9 +24,9 @@ static Vec3 eval_material_trans(const Material& mat, const SurfaceInteraction& s
     return mat.transmittance_color;
 }
 
-bool is_material_delta(const Material& mat) {
+bool is_material_delta(const Material& mat, float min_roughness) {
     if (mat.type == MaterialType::Mirror || mat.type == MaterialType::Dielectric) return true;
-    if (mat.type == MaterialType::Conductor && mat.roughness < 0.015f) return true;
+    if (mat.type == MaterialType::Conductor && std::max(mat.roughness, min_roughness) < 0.015f) return true;
     return false;
 }
 
@@ -194,6 +194,7 @@ BSDFSample sample_basic_bsdf(const Material& mat, const SurfaceInteraction& si,
                 s.pdf = 1.0f - F;
                 s.is_delta = true;
                 s.is_transmission = true;
+                s.eta = eta;
                 s.flags = BXDF_SPECULAR | BXDF_TRANSMISSION;
             }
         }
@@ -231,49 +232,63 @@ BSDFSample sample_basic_bsdf(const Material& mat, const SurfaceInteraction& si,
     return s;
 }
 
+// Path roughness regularization helper (Kaplanyan & Dachsbacher 2013 / PBRT-v4)
+static inline Material apply_path_regularization(const Material& mat, float min_r) {
+    if (min_r <= 0.0f) return mat;
+    Material r = mat;
+    r.roughness = std::max(r.roughness, min_r);
+    r.clearcoat_roughness = std::max(r.clearcoat_roughness, min_r);
+    r.coat_roughness = std::max(r.coat_roughness, min_r);
+    r.substrate_roughness = std::max(r.substrate_roughness, min_r);
+    return r;
+}
+
 // --- Unified Dispatch ---
 Vec3 bsdf_eval(const Material& mat, const SurfaceInteraction& si, const Vec3& wi,
                const BSDFEvalContext& ctx, RNG& rng) {
     Vec3 albedo = eval_material_albedo(mat, si, ctx);
-    switch (mat.type) {
+    Material rmat = apply_path_regularization(mat, ctx.min_roughness);
+    switch (rmat.type) {
         case MaterialType::Principled:
-            return eval_principled_bsdf(mat, si, wi, albedo);
+            return eval_principled_bsdf(rmat, si, wi, albedo);
         case MaterialType::Layered:
-            return eval_layered_bsdf(mat, si, wi, albedo, rng);
+            return eval_layered_bsdf(rmat, si, wi, albedo, rng);
         case MaterialType::DiffuseTransmission:
-            return eval_basic_bsdf(mat, si, wi, albedo, eval_material_trans(mat, si, ctx), ctx);
+            return eval_basic_bsdf(rmat, si, wi, albedo, eval_material_trans(rmat, si, ctx), ctx);
         default:
-            return eval_basic_bsdf(mat, si, wi, albedo, mat.transmittance_color, ctx);
+            return eval_basic_bsdf(rmat, si, wi, albedo, rmat.transmittance_color, ctx);
     }
 }
 
 float bsdf_pdf(const Material& mat, const SurfaceInteraction& si, const Vec3& wi,
                const BSDFEvalContext& ctx) {
     Vec3 albedo = eval_material_albedo(mat, si, ctx);
-    switch (mat.type) {
+    Material rmat = apply_path_regularization(mat, ctx.min_roughness);
+    switch (rmat.type) {
         case MaterialType::Principled:
-            return pdf_principled_bsdf(mat, si, wi, albedo);
+            return pdf_principled_bsdf(rmat, si, wi, albedo);
         case MaterialType::Layered:
-            return pdf_layered_bsdf(mat, si, wi, albedo);
+            return pdf_layered_bsdf(rmat, si, wi, albedo);
         case MaterialType::DiffuseTransmission:
-            return pdf_basic_bsdf(mat, si, wi, albedo, eval_material_trans(mat, si, ctx));
+            return pdf_basic_bsdf(rmat, si, wi, albedo, eval_material_trans(rmat, si, ctx));
         default:
-            return pdf_basic_bsdf(mat, si, wi, albedo, mat.transmittance_color);
+            return pdf_basic_bsdf(rmat, si, wi, albedo, rmat.transmittance_color);
     }
 }
 
 BSDFSample bsdf_sample(const Material& mat, const SurfaceInteraction& si,
                        const BSDFEvalContext& ctx, RNG& rng) {
     Vec3 albedo = eval_material_albedo(mat, si, ctx);
-    switch (mat.type) {
+    Material rmat = apply_path_regularization(mat, ctx.min_roughness);
+    switch (rmat.type) {
         case MaterialType::Principled:
-            return sample_principled_bsdf(mat, si, albedo, rng);
+            return sample_principled_bsdf(rmat, si, albedo, rng);
         case MaterialType::Layered:
-            return sample_layered_bsdf(mat, si, albedo, rng);
+            return sample_layered_bsdf(rmat, si, albedo, rng);
         case MaterialType::DiffuseTransmission:
-            return sample_basic_bsdf(mat, si, albedo, eval_material_trans(mat, si, ctx), ctx, rng);
+            return sample_basic_bsdf(rmat, si, albedo, eval_material_trans(rmat, si, ctx), ctx, rng);
         default:
-            return sample_basic_bsdf(mat, si, albedo, mat.transmittance_color, ctx, rng);
+            return sample_basic_bsdf(rmat, si, albedo, rmat.transmittance_color, ctx, rng);
     }
 }
 

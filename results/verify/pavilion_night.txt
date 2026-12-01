@@ -1,2 +1,2 @@
-[pavilion_pt] scene=pavilion_night res=1600x850 spp=512 bvh=SAH load=2674.6ms bvh_build=3161.8ms tris=5313703 (instanced=97205695)
-[pavilion_pt] rendered in 45.93s (122.08 Mrays/s) | visits/ray=20.52 prims/ray=4.48 -> results/pavilion/pavilion_night.png
+[pavilion_pt] scene=pavilion_night res=1600x850 spp=1024 bvh=SAH load=2636.7ms bvh_build=3120.8ms tris=5313703 (instanced=97205695)
+[pavilion_pt] rendered in 300.66s (108.45 Mrays/s) | visits/ray=22.31 prims/ray=5.19 -> results/pavilion/pavilion_night.png

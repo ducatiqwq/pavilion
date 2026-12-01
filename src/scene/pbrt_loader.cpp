@@ -423,6 +423,7 @@ private:
             if (name == "water") {
                 m.ior = 1.333f;
                 m.base_color = Vec3(0.95f, 0.99f, 0.98f);
+                m.shadow_transparent = true;
                 // Attach our tangent-space pool ripple normal map (Task B3)!
                 std::string wn_path = (fs::path(opts_.cache_root) / "barcelona-pavilion/textures/water_normal.pfm").string();
                 auto mm = load_mipmap_cached(wn_path);
@@ -432,9 +433,10 @@ private:
                     m.normal_strength = 0.22f;
                 }
             } else {
-                // Architectural tinted pavilion glass
+                // Architectural tinted pavilion glass (Fresnel shadow-transmissive for interior lamps)
                 m.ior = 1.52f;
                 m.base_color = Vec3(0.95f, 0.985f, 0.965f);
+                m.shadow_transparent = true;
             }
         } else if (mtype == "conductor") {
             // Mies van der Rohe's iconic polished chrome / aluminum cruciform columns
@@ -478,13 +480,28 @@ private:
                 m.substrate_type = LayeredSubstrateType::Diffuse;
                 m.layered_max_bounces = 6;
             } else {
-                // Travertine pavers, concrete, grass, bark -> Principled BSDF (Task B1)!
+                // Travertine pavers, concrete, grass, pebbles, wax -> Principled BSDF (Task B1)!
+                // Calibrate realistic architectural stone/plaster roughness (avoid obj2pbrt 0.01 plastic sheen!)
                 m.type = MaterialType::Principled;
                 m.albedo_tex = refl_tex;
                 m.base_color = refl_rgb;
                 m.metallic = 0.0f;
-                m.ior = 1.5f;
-                m.roughness = (name == "pavet") ? 0.32f : clampf(perceptual_r, 0.14f, 0.85f);
+                m.ior = 1.48f;
+                if (name == "pavet") {
+                    m.roughness = 0.42f;
+                } else if (name == "concrete") {
+                    m.roughness = 0.68f;
+                } else if (name == "concrete_Mies-BCN_M121.png") {
+                    m.roughness = 0.58f;
+                } else if (name == "pebbles.ground") {
+                    m.roughness = 0.45f;
+                } else if (name == "wax") {
+                    m.roughness = 0.55f;
+                } else if (name == "grass" || name == "caulk" || name == "Material" || name == "white_mat") {
+                    m.roughness = 0.72f;
+                } else {
+                    m.roughness = clampf(perceptual_r, 0.35f, 0.85f);
+                }
                 if (disp_tex >= 0) {
                     m.bump_tex = disp_tex;
                     m.bump_scale = (name == "pavet") ? 0.018f : 0.008f;
@@ -529,7 +546,8 @@ private:
                     mesh.area_light_id = al_id;
                     int mid = scene_.add_mesh(std::move(mesh));
                     AreaLight al;
-                    al.init_mesh(mid, scene_.meshes[mid], state_.area_light_L, true);
+                    // PBRT-v4 AreaLightSource "diffuse" is one-sided outward by default
+                    al.init_mesh(mid, scene_.meshes[mid], state_.area_light_L, false);
                     scene_.area_lights.push_back(std::move(al));
                 } else {
                     scene_.add_mesh(std::move(mesh));

@@ -47,7 +47,12 @@ struct RenderConfig {
 
     float exposure = 1.0f;
     ToneMapMode tonemap = ToneMapMode::ACES;
-    float firefly_clamp = 0.0f; // 0 = disabled (strictly unbiased!)
+    float firefly_clamp = 0.0f;       // 0 = disabled (strictly unbiased!)
+    float indirect_clamp = 0.0f;      // 0 = disabled; clamps only post-diffuse indirect bounces
+    bool regularize_roughness = false; // Kaplanyan 2013 / PBRT-v4 path roughness regularization
+    bool denoise = false;             // Pure-C++17 G-Buffer Albedo-Demodulated À-Trous denoiser
+    int denoise_passes = 3;
+    float denoise_phi = 2.8f;
 };
 
 struct RenderStats {
@@ -56,13 +61,21 @@ struct RenderStats {
     uint64_t total_paths = 0;
 };
 
+struct PrimarySampleInfo {
+    Vec3 albedo = Vec3(1.0f);
+    Vec3 normal = Vec3(0.0f);
+    float depth = 1e4f;
+    uint8_t surf_cls = 1; // 0 = diffuse/rough, 1 = sky/emissive, 2 = glass/water/mirror/chrome
+};
+
 class PathTracer {
 public:
     static RenderStats render(const Scene& scene, const RenderConfig& cfg, Image& out_image);
 
 private:
     static Vec3 trace_path(const Scene& scene, RayDifferential ray,
-                           const RenderConfig& cfg, RNG& rng, BVHStats& stats);
+                           const RenderConfig& cfg, RNG& rng, BVHStats& stats,
+                           PrimarySampleInfo* primary_info = nullptr);
 
     static Vec3 estimate_direct_surface(const Scene& scene, const SurfaceInteraction& si,
                                         const Material& mat, const BSDFEvalContext& ctx,

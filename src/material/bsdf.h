@@ -25,6 +25,7 @@ struct BSDFSample {
     float pdf = 0.0f;     // Solid-angle PDF (or discrete selection prob if is_delta)
     bool is_delta = false;
     bool is_transmission = false;
+    float eta = 1.0f;     // Relative IOR eta_i / eta_t for dielectric transmission (etaScale RR tracking)
     uint32_t flags = BXDF_NONE;
 
     bool valid() const { return pdf > 0.0f && f.is_finite() && !f.is_zero(); }
@@ -85,6 +86,9 @@ struct Material {
     int bump_tex = -1;        // Task B4: Height / Bump Mapping
     float normal_strength = 1.0f;
     float bump_scale = 0.01f;
+
+    // Architectural shadow-ray Fresnel transmission (e.g., thin window glass & pool water)
+    bool shadow_transparent = false;
 };
 
 // --- Exact Fresnel Equations ---
@@ -202,12 +206,13 @@ struct BSDFEvalContext {
     const std::vector<Texture>* textures = nullptr;
     TextureFilterMode tex_filter = TextureFilterMode::EWA;
     bool enable_dispersion = true;
-    float wavelength = 0.0f; // nm (0 = RGB mode)
+    float wavelength = 0.0f;    // nm (0 = RGB mode)
+    float min_roughness = 0.0f; // Kaplanyan 2013 / PBRT-v4 path roughness regularization floor
 };
 
 // Unified BSDF dispatch functions (called by PathTracer)
 Vec3 eval_material_albedo(const Material& mat, const SurfaceInteraction& si, const BSDFEvalContext& ctx);
-bool is_material_delta(const Material& mat);
+bool is_material_delta(const Material& mat, float min_roughness = 0.0f);
 Vec3 bsdf_eval(const Material& mat, const SurfaceInteraction& si, const Vec3& wi,
                const BSDFEvalContext& ctx, RNG& rng);
 float bsdf_pdf(const Material& mat, const SurfaceInteraction& si, const Vec3& wi,

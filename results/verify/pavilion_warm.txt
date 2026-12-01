@@ -1,2 +1,2 @@
-[pavilion_pt] scene=pavilion_warm res=1600x850 spp=512 bvh=SAH load=2514.5ms bvh_build=3113.5ms tris=5311719 (instanced=97203711)
-[pavilion_pt] rendered in 50.88s (112.64 Mrays/s) | visits/ray=20.96 prims/ray=4.22 -> results/pavilion/pavilion_warm.png
+[pavilion_pt] scene=pavilion_warm res=1600x850 spp=1024 bvh=SAH load=2793.2ms bvh_build=3100.5ms tris=5311719 (instanced=97203711)
+[pavilion_pt] rendered in 162.72s (100.47 Mrays/s) | visits/ray=23.72 prims/ray=4.88 -> results/pavilion/pavilion_warm.png

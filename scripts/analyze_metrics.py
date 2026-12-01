@@ -184,40 +184,41 @@ def main():
             if p.exists():
                 metrics["a4_mipmap"][tag] = compute_metrics(p, mip_ref)
 
-    # Save metrics JSON + readable summary
-    out_json = RES / "metrics_report.json"
-    out_json.write_text(json.dumps(metrics, indent=2))
-    print(f"\nSaved quantitative metrics -> {out_json.relative_to(ROOT)}")
+    # Save metrics JSON + readable summary (preserve existing report if no .pfm files present)
+    if metrics:
+        out_json = RES / "metrics_report.json"
+        out_json.write_text(json.dumps(metrics, indent=2))
+        print(f"\nSaved quantitative metrics -> {out_json.relative_to(ROOT)}")
 
-    summary_lines = []
-    if "b01_rr_vs_no_rr" in metrics:
-        m = metrics["b01_rr_vs_no_rr"]
-        summary_lines.append(
-            f"[B01 RR Unbiasedness] RR ON vs RR OFF: Linear RMSE={m['linear_rmse']:.5f}, "
-            f"PSNR={m['psnr_db']:.2f} dB, Rel Mean Luminance Diff={m['rel_energy_diff_pct']:+.2f}%"
-        )
-    if "a2_hdr_envmap" in metrics:
-        summary_lines.append("\n[A2 HDR Environment Sampling vs 1024-spp Reference]")
-        for k, m in metrics["a2_hdr_envmap"].items():
+        summary_lines = []
+        if "b01_rr_vs_no_rr" in metrics:
+            m = metrics["b01_rr_vs_no_rr"]
             summary_lines.append(
-                f"  {k:20s}: Linear RMSE={m['linear_rmse']:.5f} | sRGB RMSE={m['srgb_rmse']:.5f} | PSNR={m['psnr_db']:.2f} dB"
+                f"[B01 RR Unbiasedness] RR ON vs RR OFF: Linear RMSE={m['linear_rmse']:.5f}, "
+                f"PSNR={m['psnr_db']:.2f} dB, Rel Mean Luminance Diff={m['rel_energy_diff_pct']:+.2f}%"
             )
-    if "a3_veach_mis" in metrics:
-        summary_lines.append("\n[A3 Veach MIS Benchmark vs 2048-spp Reference]")
-        for k, m in metrics["a3_veach_mis"].items():
-            summary_lines.append(
-                f"  {k:20s}: Linear RMSE={m['linear_rmse']:.5f} | sRGB RMSE={m['srgb_rmse']:.5f} | PSNR={m['psnr_db']:.2f} dB"
-            )
-    if "a4_mipmap" in metrics:
-        summary_lines.append("\n[A4 Adaptive Mipmap @ 1 spp vs 256-spp Ground Truth]")
-        for k, m in metrics["a4_mipmap"].items():
-            summary_lines.append(
-                f"  {k:20s}: Linear RMSE={m['linear_rmse']:.5f} | sRGB RMSE={m['srgb_rmse']:.5f} | PSNR={m['psnr_db']:.2f} dB"
-            )
+        if "a2_hdr_envmap" in metrics:
+            summary_lines.append("\n[A2 HDR Environment Sampling vs 1024-spp Reference]")
+            for k, m in metrics["a2_hdr_envmap"].items():
+                summary_lines.append(
+                    f"  {k:20s}: Linear RMSE={m['linear_rmse']:.5f} | sRGB RMSE={m['srgb_rmse']:.5f} | PSNR={m['psnr_db']:.2f} dB"
+                )
+        if "a3_veach_mis" in metrics:
+            summary_lines.append("\n[A3 Veach MIS Benchmark vs 2048-spp Reference]")
+            for k, m in metrics["a3_veach_mis"].items():
+                summary_lines.append(
+                    f"  {k:20s}: Linear RMSE={m['linear_rmse']:.5f} | sRGB RMSE={m['srgb_rmse']:.5f} | PSNR={m['psnr_db']:.2f} dB"
+                )
+        if "a4_mipmap" in metrics:
+            summary_lines.append("\n[A4 Adaptive Mipmap @ 1 spp vs 256-spp Ground Truth]")
+            for k, m in metrics["a4_mipmap"].items():
+                summary_lines.append(
+                    f"  {k:20s}: Linear RMSE={m['linear_rmse']:.5f} | sRGB RMSE={m['srgb_rmse']:.5f} | PSNR={m['psnr_db']:.2f} dB"
+                )
 
-    summary_txt = "\n".join(summary_lines) + "\n"
-    (RES / "metrics_summary.txt").write_text(summary_txt)
-    print(summary_txt)
+        summary_txt = "\n".join(summary_lines) + "\n"
+        (RES / "metrics_summary.txt").write_text(summary_txt)
+        print(summary_txt)
 
     # ---- Build Side-by-Side Comparison Strips for All Tasks ----
     print("Building annotated side-by-side comparison panels...")

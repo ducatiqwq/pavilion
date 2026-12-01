@@ -190,31 +190,39 @@ $BIN --scene volume_emission --vol-field plume --width 720 --height 500 --spp 38
 echo "=================================================================="
 echo " 5) FINAL BARCELONA PAVILION HERO & CLOSE-UP RENDERS (B03, B8)"
 echo "=================================================================="
-# Hero 1: Full-Resolution Barcelona Pavilion Daylight (1600x850 @ 512 spp!)
-$BIN --scene pavilion_day --width 1600 --height 850 --spp 512 --max-depth 10 --clamp 25 --threads "$THREADS" \
-     --out results/pavilion/pavilion_day | tee results/verify/pavilion_day.txt
+# Hero 1: Full-Resolution Barcelona Pavilion Daylight (1600x850 @ 1024 spp!)
+$BIN --scene pavilion_day --width 1600 --height 850 --spp 1024 --max-depth 10 --rr-start 5 \
+     --regularize --indirect-clamp 2.5 --clamp 25 --denoise --denoise-passes 3 --denoise-phi 2.2 \
+     --threads "$THREADS" --out results/pavilion/pavilion_day | tee results/verify/pavilion_day.txt
 
-# Hero 2: Custom Golden-Hour Barcelona Pavilion (1600x850 @ 512 spp!)
-$BIN --scene pavilion_warm --width 1600 --height 850 --spp 512 --max-depth 10 --clamp 25 --threads "$THREADS" \
-     --out results/pavilion/pavilion_warm | tee results/verify/pavilion_warm.txt
+# Hero 2: Custom Golden-Hour Barcelona Pavilion (1600x850 @ 1024 spp!)
+$BIN --scene pavilion_warm --width 1600 --height 850 --spp 1024 --max-depth 10 --rr-start 5 \
+     --regularize --indirect-clamp 2.5 --clamp 25 --denoise --denoise-passes 3 --denoise-phi 2.2 \
+     --threads "$THREADS" --out results/pavilion/pavilion_warm | tee results/verify/pavilion_warm.txt
 
-# Hero 3: Barcelona Pavilion Night with Blackbody Area Lights & Lanterns (1600x850 @ 512 spp!)
-$BIN --scene pavilion_night --width 1600 --height 850 --spp 512 --max-depth 10 --clamp 25 --threads "$THREADS" \
-     --out results/pavilion/pavilion_night | tee results/verify/pavilion_night.txt
+# Hero 3: Barcelona Pavilion Night with Blackbody Area Lights & Lanterns (1600x850 @ 1024 spp!)
+$BIN --scene pavilion_night --width 1600 --height 850 --spp 1024 --max-depth 10 --rr-start 5 \
+     --regularize --indirect-clamp 1.0 --clamp 20 --denoise --denoise-passes 3 --denoise-phi 3.0 \
+     --threads "$THREADS" --out results/pavilion/pavilion_night | tee results/verify/pavilion_night.txt
 
-# Hero 4: Morning Courtyard Mist over Barcelona Pavilion (1280x680 @ 256 spp!)
-$BIN --scene pavilion_mist --width 1280 --height 680 --spp 256 --max-depth 10 --clamp 20 --threads "$THREADS" \
-     --out results/pavilion/pavilion_mist | tee results/verify/pavilion_mist.txt
+# Hero 4: Morning Courtyard Mist over Barcelona Pavilion (1280x680 @ 512 spp!)
+$BIN --scene pavilion_mist --width 1280 --height 680 --spp 512 --max-depth 10 --rr-start 5 \
+     --regularize --indirect-clamp 2.5 --clamp 20 --denoise --denoise-passes 3 --denoise-phi 2.5 \
+     --threads "$THREADS" --out results/pavilion/pavilion_mist | tee results/verify/pavilion_mist.txt
 
-# Material Close-Ups (960x600 @ 256 spp!)
-$BIN --scene pavilion_closeup_pool --width 960 --height 600 --spp 256 --max-depth 10 --clamp 25 --threads "$THREADS" \
-     --out results/pavilion/pavilion_closeup_pool
-$BIN --scene pavilion_closeup_marble --width 960 --height 600 --spp 256 --max-depth 10 --clamp 25 --threads "$THREADS" \
-     --out results/pavilion/pavilion_closeup_marble
-$BIN --scene pavilion_closeup_travertine --width 960 --height 600 --spp 256 --max-depth 10 --clamp 25 --threads "$THREADS" \
-     --out results/pavilion/pavilion_closeup_travertine
-$BIN --scene pavilion_closeup_travertine --procedural-travertine --width 960 --height 600 --spp 256 --max-depth 10 --clamp 25 --threads "$THREADS" \
-     --out results/pavilion/pavilion_closeup_travertine_proc
+# Material Close-Ups (960x600 @ 512 spp!)
+$BIN --scene pavilion_closeup_pool --width 960 --height 600 --spp 512 --max-depth 10 --rr-start 5 \
+     --regularize --indirect-clamp 2.5 --clamp 25 --denoise --denoise-passes 3 --denoise-phi 2.2 \
+     --threads "$THREADS" --out results/pavilion/pavilion_closeup_pool
+$BIN --scene pavilion_closeup_marble --width 960 --height 600 --spp 512 --max-depth 10 --rr-start 5 \
+     --regularize --indirect-clamp 2.5 --clamp 25 --denoise --denoise-passes 3 --denoise-phi 2.4 \
+     --threads "$THREADS" --out results/pavilion/pavilion_closeup_marble
+$BIN --scene pavilion_closeup_travertine --width 960 --height 600 --spp 512 --max-depth 10 --rr-start 5 \
+     --regularize --indirect-clamp 2.5 --clamp 25 --denoise --denoise-passes 3 --denoise-phi 2.2 \
+     --threads "$THREADS" --out results/pavilion/pavilion_closeup_travertine
+$BIN --scene pavilion_closeup_travertine --procedural-travertine --width 960 --height 600 --spp 512 --max-depth 10 --rr-start 5 \
+     --regularize --indirect-clamp 2.5 --clamp 25 --denoise --denoise-passes 3 --denoise-phi 2.2 \
+     --threads "$THREADS" --out results/pavilion/pavilion_closeup_travertine_proc
 
 echo "=================================================================="
 echo " 6) QUANTITATIVE METRICS, COMPARISON STRIPS & PNG OPTIMIZATION"
