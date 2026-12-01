@@ -871,6 +871,9 @@ bool build_pavilion_variant(const std::string& name, Scene& s, const SceneBuildP
     PbrtLoadOptions opts;
     opts.load_trees = p.load_trees;
     opts.use_procedural_travertine = p.procedural_travertine;
+    if (name == "pavilion_basic") {
+        opts.basic_only = true;
+    }
 
     std::string pbrt_path = "assets/barcelona-pavilion/pavilion-day.pbrt";
     if (name == "pavilion_night") {
@@ -881,7 +884,24 @@ bool build_pavilion_variant(const std::string& name, Scene& s, const SceneBuildP
 
     if (!load_pbrt_scene(pbrt_path, s, opts)) return false;
 
-    if (name == "pavilion_warm") {
+    if (name == "pavilion_basic") {
+        // Basic-Tasks-Only lighting (Task B06 ONLY: 1 point sun light + 2 sky area lights; NO HDR envmap A2!)
+        s.has_envmap = false;
+        Vec3 sky_col = Vec3(0.48f, 0.74f, 0.98f) * 0.72f;
+        s.background_color = sky_col;
+        // 1) Warm sun point light matching Barcelona daylight sun direction (Task B06: Point Light)
+        // Placed at dist=75m (y=44.1m, z=54.0m), cleanly below the overhead sky quad (y=68m) and above horizon fill (y<=16m)
+        Vec3 sun_dir = normalize(Vec3(0.369f, 0.588f, 0.720f));
+        float sun_dist = 75.0f;
+        s.add_point_light(sun_dir * sun_dist, Vec3(1.0f, 0.95f, 0.86f) * (sun_dist * sun_dist * 2.75f));
+        // 2) Wide overhead sky area light at y=68m (above sun so it never occludes direct sun rays!) (Task B06: Area Light)
+        s.add_area_light_quad({-80.0f, 68.0f, -80.0f}, {180.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 160.0f},
+                              sky_col * 1.35f, false);
+        // 3) Soft horizon sky-fill area light behind camera (+Z facing -Z into open portico, below sun ray) (Task B06: Area Light)
+        s.add_area_light_quad({-32.0f, 0.5f, 36.0f}, {0.0f, 15.0f, 0.0f}, {72.0f, 0.0f, 0.0f},
+                              Vec3(0.70f, 0.84f, 0.98f) * 1.15f, false);
+        s.default_exposure = 1.0f;
+    } else if (name == "pavilion_warm") {
         // Custom warm golden-hour composition looking diagonally across the reflecting pool & travertine portico!
         s.camera.setup_lookat({-11.4f, 1.95f, 8.2f}, {6.0f, 1.75f, -2.0f}, {0, 1, 0}, 43.0f, 1600, 850, 0.010f, 15.0f);
         s.default_exposure = 4.6f;
@@ -935,7 +955,7 @@ bool build_named_scene(const std::string& name, Scene& scene, const SceneBuildPa
     if (name == "volume_inhomo")     { build_volume_inhomo(scene, params); return true; }
     if (name == "volume_emission")   { build_volume_emission(scene, params); return true; }
 
-    if (name == "pavilion_day" || name == "pavilion_warm" || name == "pavilion_night" ||
+    if (name == "pavilion_basic" || name == "pavilion_day" || name == "pavilion_warm" || name == "pavilion_night" ||
         name == "pavilion_closeup_pool" || name == "pavilion_closeup_marble" ||
         name == "pavilion_closeup_travertine" || name == "pavilion_mist") {
         return build_pavilion_variant(name, scene, params);
@@ -969,6 +989,7 @@ void print_available_scenes() {
               << "    volume_inhomo             (B6: Inhomogeneous 3D cloud & fog Delta/Ratio tracking)\n"
               << "    volume_emission           (B7: Glowing blackbody volumetric plume vs surface ref)\n"
               << "  Barcelona Pavilion (B03, A1, B8):\n"
+              << "    pavilion_basic            (Basic-tasks-only B01-B10 render, excluding all optional tasks)\n"
               << "    pavilion_day              (Main daylight deliverable)\n"
               << "    pavilion_warm             (Custom low-angle golden-hour view)\n"
               << "    pavilion_night            (Night interior blackbody & lantern view)\n"

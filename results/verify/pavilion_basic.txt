@@ -1,0 +1,2 @@
+[pavilion_pt] scene=pavilion_basic res=1600x850 spp=512 bvh=Median load=2592.0ms bvh_build=1385.1ms tris=5311723 (instanced=97203715)
+[pavilion_pt] rendered in 148.82s (103.43 Mrays/s) | visits/ray=40.28 prims/ray=10.45 -> results/pavilion/pavilion_basic.png

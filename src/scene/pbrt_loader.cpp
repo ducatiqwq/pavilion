@@ -228,7 +228,7 @@ public:
             } else if (cmd == "LightSource") {
                 std::string ltype = toks[pos++].text;
                 auto pm = parse_params(toks, pos);
-                if (ltype == "infinite") {
+                if (ltype == "infinite" && !opts_.basic_only) {
                     std::string fn = get_str(pm, "filename", get_str(pm, "mapname"));
                     float sc = get_float(pm, "scale", 1.0f);
                     Vec3 L = get_rgb(pm, "L", Vec3(1.0f)) * sc;
@@ -417,6 +417,42 @@ private:
                       0.5f * (get_float(pm, "uroughness", 0.05f) + get_float(pm, "vroughness", 0.05f)));
         // PBRT-v4 default roughness for coateddiffuse is alpha (~0.01..0.1); convert cleanly to perceptual roughness
         float perceptual_r = clampf(std::sqrt(std::max(0.0004f, rough)), 0.03f, 0.95f);
+
+        if (opts_.basic_only) {
+            // Strictly Basic Tasks B01-B10 ONLY (Diffuse, Mirror, Dielectric, Mapped/Procedural Color Textures)
+            if (mtype == "dielectric") {
+                m.type = MaterialType::Dielectric;
+                if (name == "water") {
+                    m.ior = 1.333f;
+                    m.base_color = Vec3(0.95f, 0.99f, 0.98f);
+                    m.shadow_transparent = true;
+                } else {
+                    m.ior = 1.52f;
+                    m.base_color = Vec3(0.95f, 0.985f, 0.965f);
+                    m.shadow_transparent = true;
+                }
+            } else if (mtype == "conductor") {
+                // Polished chrome columns -> basic ideal Mirror (Task B01)
+                m.type = MaterialType::Mirror;
+                m.base_color = Vec3(0.86f, 0.88f, 0.90f);
+            } else if (mtype == "measured") {
+                m.type = MaterialType::Diffuse;
+                m.base_color = Vec3(0.76f, 0.73f, 0.67f);
+            } else if (mtype == "diffusetransmission") {
+                m.type = MaterialType::Diffuse;
+                m.albedo_tex = refl_tex;
+                m.base_color = refl_rgb;
+                if (m.albedo_tex >= 0) scene_.textures[m.albedo_tex].scale_rgb *= 0.60f;
+            } else {
+                m.type = MaterialType::Diffuse;
+                m.albedo_tex = refl_tex;
+                m.base_color = refl_rgb;
+                if (opts_.use_procedural_travertine && name == "pavet") {
+                    m.albedo_tex = scene_.add_texture(Texture::make_travertine(2.5f));
+                }
+            }
+            return scene_.add_material(m);
+        }
 
         if (mtype == "dielectric") {
             m.type = MaterialType::Dielectric;
