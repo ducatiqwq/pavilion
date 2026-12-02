@@ -28,14 +28,14 @@
 
 \author{Shuaize Liu}
 \affiliation{%
-  \institution{Member B (B1--B8): Materials, Mapping, Media, Scene}
+  \institution{}
   \city{}
   \country{}
 }
 
 \author{Guancheng Du}
 \affiliation{%
-  \institution{Member A (A1--A5): Geometry, BVH, Sampling}
+  \institution{}
   \city{}
   \country{}
 }
@@ -44,10 +44,10 @@
 
 \begin{teaserfigure}
   \centering
-  \includegraphics[width=0.625\textwidth]{figures/pavilion_basic.png}
-  \Description{Daylight path-traced rendering of the Barcelona Pavilion produced exclusively by our completed basic rendering pipeline (B01--B10) without optional modules.}
+  \includegraphics[width=0.74\textwidth]{figures/pavilion_basic.png}
+  \Description{Daylight path-traced rendering of the Barcelona Pavilion produced by our completed basic rendering pipeline (A1--A10).}
   \vspace{-5pt}
-  \caption{Real rendering of the Barcelona Pavilion from our path tracer after completing all ten shared basic tasks (B01--B10), explicitly excluding all optional modules (A1--A5 and B1--B8). Rendered at $1600 \times 850$ ($512$~spp, $148.8$~s, $103.4$~Mrays/s) using our median-split two-level BVH ($5.31$~M unique / $97.20$~M instanced triangles), OpenMP path tracing with $\eta$-scaled Russian roulette, diffuse/mirror/dielectric Fresnel transport (flat pool water and glass walls), bilinear color textures, point and area daylight sources (no HDR sky or MIS), Halton AA, thin-lens DoF, and alpha-masked tree shadows. Model by Hamza Cheggour (CC-BY)~\cite{pbrt_pavilion}.}
+  \caption{Barcelona Pavilion rendered with our completed basic pipeline (A1--A10) at $1600 \times 850$, $512$~spp ($148.8$~s). Model by Hamza Cheggour (CC-BY)~\cite{pbrt_pavilion}.}
   \label{fig:teaser}
   \vspace{-3pt}
 \end{teaserfigure}
@@ -57,69 +57,69 @@
 \section{Introduction}
 The Barcelona Pavilion unites travertine planes, veined green marble, chrome columns, frameless glass walls, a reflecting pool, and surrounding trees in one architectural setting. We selected this scene for Topic~1 (Image Rendering) because rendering it faithfully couples global illumination, dielectric reflection and refraction, fine surface detail, alpha-masked foliage, and optically thin media.
 
-Our goal is a physically based CPU path tracer written purely in standard C++17 and OpenMP (zero third-party rendering libraries) producing daylight, warm golden-hour, and evening pavilion renders. Beyond the shared basic core (B01--B10), each member implements 10 points of optional modules: Guancheng Du (Member~A: A1--A5---SAH BVH, HDR environment importance sampling, MIS, adaptive mipmapping, chromatic dispersion) and Shuaize Liu (Member~B: B1--B8---Principled BSDF, multi-layer material, normal and height mapping, homogeneous and inhomogeneous volumes, volumetric emission, scene composition).
+Our goal is a physically based CPU path tracer written purely in standard C++17 and OpenMP (zero third-party rendering libraries) producing daylight, warm golden-hour, and evening pavilion renders. Beyond the shared basic core (A1--A10), each member will implement 10 points of optional modules: Guancheng Du (Track~B, B1--B5---SAH BVH, HDR environment importance sampling, MIS, adaptive mipmapping, chromatic dispersion) and Shuaize Liu (Track~C, C1--C8---Principled BSDF, multi-layer material, normal and height mapping, homogeneous and inhomogeneous volumes, volumetric emission, scene composition).
 
-At midterm, all ten shared basic tasks (B01--B10) are complete, verified on unit scenes, and running end to end on the full Barcelona Pavilion. Figure~\ref{fig:teaser} shows our real full-resolution rendering generated strictly by this completed basic pipeline, with all optional modules switched off.
+At midterm, all ten shared basic tasks (A1--A10) are complete, verified on unit scenes, and running end to end on the full Barcelona Pavilion. Figure~\ref{fig:teaser} shows our full-resolution rendering produced by this basic pipeline.
 
 \begin{figure*}[t]
   \centering
   \begin{subfigure}[b]{0.228\textwidth}
     \includegraphics[width=\textwidth]{figures/b01_b02_materials.png}
-    \caption{Materials (B01, B02)}
+    \caption{Materials (A1, A2)}
   \end{subfigure}\hfill
   \begin{subfigure}[b]{0.228\textwidth}
     \includegraphics[width=\textwidth,trim=0 15 0 15,clip]{figures/b08_dof_mid.png}
-    \caption{Thin-lens DoF (B08, B05)}
+    \caption{Thin-lens DoF (A8, A5)}
   \end{subfigure}\hfill
   \begin{subfigure}[b]{0.228\textwidth}
     \includegraphics[width=\textwidth]{figures/b09_motion_on.png}
-    \caption{Motion blur (B09, B05)}
+    \caption{Motion blur (A9, A5)}
   \end{subfigure}\hfill
   \begin{subfigure}[b]{0.228\textwidth}
     \includegraphics[width=\textwidth]{figures/b10_alpha_on.png}
-    \caption{Alpha shadows (B10, B05)}
+    \caption{Alpha shadows (A10, A5)}
   \end{subfigure}
   \Description{Four unit-scene validation renders showing diffuse, mirror, and dielectric spheres; thin-lens depth of field; shutter motion blur; and alpha-masked leaf cutouts with shadows on procedural travertine.}
   \vspace{-7pt}
-  \caption{Unit-scene validation renders of the completed basic pipeline (B01--B10): (a)~diffuse, mirror, and Fresnel dielectric spheres with TIR ($960 \times 540$); (b)~thin-lens depth of field focused at $4.2$~m; (c)~shutter time-sampled motion blur; (d)~alpha-masked leaf cutouts and shadows over our procedural Roman travertine.}
+  \caption{Unit-scene validation renders of the completed basic pipeline (A1--A10): (a)~diffuse, mirror, and Fresnel dielectric spheres with TIR ($960 \times 540$); (b)~thin-lens depth of field focused at $4.2$~m; (c)~shutter time-sampled motion blur; (d)~alpha-masked leaf cutouts and shadows over our procedural Roman travertine.}
   \label{fig:basic_suite}
   \vspace{-6pt}
 \end{figure*}
 
 \section{System Architecture and Methods}
-The renderer comprises orthogonal C++17 modules---scene loader, two-level BVH, camera, textures, BSDFs, lights, media, and path integrator---allowing each feature to be validated independently before entering the full scene.
+The renderer is organized into orthogonal C++17 modules---scene loader, two-level BVH, camera, textures, BSDFs, lights, and path integrator (with a planned media interface)---allowing each feature to be validated independently before entering the full scene.
 
-\subsection{Completed Shared Basic Foundation (B01--B10)}
-\noindent\textbf{Scene Pipeline and Median BVH (B03, B04, B10).}
-Our binary PLY reader and PBRT-v4 subset parser load all 138 pavilion files ($5.31$~M unique and $97.20$~M instanced triangles) into a two-level BVH of 32-byte linear nodes (per-mesh bottom-level BVHs plus a top-level BVH over meshes, spheres, and animated instances) built by spatial median split (B04). Alpha-masked cutout textures are evaluated inside traversal so camera and shadow rays agree (B10).
+\subsection{Completed Shared Basic Foundation (A1--A10)}
+\noindent\textbf{Scene Pipeline and Median BVH (A3, A4, A10).}
+Our binary PLY reader and PBRT-v4 subset parser load all 138 pavilion files ($5.31$~M unique and $97.20$~M instanced triangles) into a two-level BVH of 32-byte linear nodes (per-mesh bottom-level BVHs plus a top-level BVH over meshes, spheres, and animated instances) built by spatial median split (A4). Alpha-masked cutout textures are evaluated inside traversal so camera and shadow rays agree (A10).
 
-\leadin{Integrator, BSDFs, and Lights (B01, B02, B06).}
-The OpenMP path tracer pairs direct next-event estimation (NEE) from point and area lights (B06) with cosine-weighted BSDF sampling and unbiased Russian roulette from bounce~3 using PBRT-v4 $\eta$-scaling~\cite{pharr2023pbrt}. All materials implement one unified \texttt{eval}, \texttt{sample}, and \texttt{pdf} interface with a delta flag: Lambertian diffuse, ideal mirror (chrome columns in Figure~\ref{fig:teaser}), and exact Fresnel dielectric reflection, refraction, and total internal reflection (glass walls and flat pool water).
+\leadin{Integrator, BSDFs, and Lights (A1, A2, A6).}
+The OpenMP path tracer pairs direct next-event estimation (NEE) from point and area lights (A6) with cosine-weighted BSDF sampling and unbiased Russian roulette from bounce~3 using PBRT-v4 $\eta$-scaling~\cite{pharr2023pbrt}. All materials implement one unified \texttt{eval}, \texttt{sample}, and \texttt{pdf} interface with a delta flag: Lambertian diffuse, ideal mirror (chrome columns in Figure~\ref{fig:teaser}), and exact Fresnel dielectric reflection, refraction, and total internal reflection (glass walls and flat pool water).
 
-\leadin{Textures and Camera Effects (B05, B07--B09).}
-Bilinearly filtered color textures pair with our procedural Roman travertine generator (fBM veining and ashlar joints, B05). The camera provides Halton anti-aliasing with four filters---box, tent, Gaussian, and Mitchell---(B07), concentric-disk thin-lens depth of field (B08), and shutter time sampling over animated instances for motion blur (B09).
+\leadin{Textures and Camera Effects (A5, A7--A9).}
+Bilinearly filtered color textures pair with our procedural Roman travertine generator (fBM veining and ashlar joints, A5). The camera provides Halton anti-aliasing with four filters---box, tent, Gaussian, and Mitchell---(A7), concentric-disk thin-lens depth of field (A8), and shutter time sampling over animated instances for motion blur (A9).
 
-\subsection{Planned Optional Modules (A1--A5 and B1--B8)}
-\noindent\textbf{Acceleration, Sampling, and Optics (Member~A, 10~pts).}
-Member~A will add a 16-bin SAH BVH builder (A1); HDR environment lighting with 2D luminance importance sampling in equal-area octahedral and $\sin\theta$-weighted lat--long projections (A2); power-heuristic MIS ($\beta = 2$, \cite{veach1995mis}) uniting light, sky, and BSDF samples (A3); ray-differential adaptive mipmapping with anisotropic EWA filtering (A4); and hero-wavelength Cauchy/Sellmeier chromatic dispersion (A5).
+\subsection{Planned Optional Modules (B1--B5 and C1--C8)}
+\noindent\textbf{Track~B: Acceleration, Sampling, and Optics (Guancheng Du, 10~pts).}
+Track~B will add a 16-bin SAH BVH builder (B1); HDR environment lighting with 2D luminance importance sampling in equal-area octahedral and $\sin\theta$-weighted lat--long projections (B2); power-heuristic MIS ($\beta = 2$, \cite{veach1995mis}) uniting light, sky, and BSDF samples (B3); ray-differential adaptive mipmapping with anisotropic EWA filtering (B4); and hero-wavelength Cauchy/Sellmeier chromatic dispersion (B5).
 
-\leadin{Materials, Detail, Media, and Showcase (Member~B, 10~pts).}
-Member~B will add a metallic--roughness Principled BSDF (Burley diffuse, GGX VNDF specular, sheen, clearcoat, B1); a stochastic random-walk multi-layer BSDF with TIR and Beer--Lambert coat absorption (B2); independent normal mapping for pool ripples (B3) and height/bump mapping for travertine relief (B4); homogeneous Beer--Lambert media (B5), inhomogeneous delta/ratio-tracking media (B6), and blackbody volumetric emission (B7); plus refined multi-lighting pavilion showcase renders (B8).
+\leadin{Track~C: Materials, Detail, Media, and Showcase (Shuaize Liu, 10~pts).}
+Track~C will add a metallic--roughness Principled BSDF (Burley diffuse, GGX VNDF specular, sheen, clearcoat, C1); a stochastic random-walk multi-layer BSDF with TIR and Beer--Lambert coat absorption (C2); independent normal mapping for pool ripples (C3) and height/bump mapping for travertine relief (C4); homogeneous Beer--Lambert media (C5), inhomogeneous delta/ratio-tracking media (C6), and blackbody volumetric emission (C7); plus refined multi-lighting pavilion showcase renders (C8).
 
 \section{Midterm Progress and Visual Results}
-All ten basic tasks (B01--B10) are verified across our unit suite and the full Barcelona Pavilion:
+All ten basic tasks (A1--A10) are verified across our unit suite and the full Barcelona Pavilion:
 \begin{itemize}[leftmargin=*,itemsep=1pt,topsep=1.5pt]
-  \item \textbf{Basic-Only Pavilion Render (Figure~\ref{fig:teaser}).} Rendered strictly with B01--B10 at $1600 \times 850$ ($512$~spp, $148.8$~s, $103.4$~Mrays/s), excluding all optional modules (A1--A5, B1--B8). Loading takes $2.59$~s and median two-level BVH build over $97.20$~M instanced triangles takes $1.39$~s ($40.28$ node visits and $10.45$ prim tests per ray). A solar point light and two overhead/horizon sky area lights illuminate flat Fresnel pool water and glass, ideal mirror chrome columns, bilinear stone textures, Halton AA with thin-lens focus, and alpha-masked trees.
+  \item \textbf{Full Pavilion Render (Figure~\ref{fig:teaser}).} Rendered with our completed basic pipeline (A1--A10) at $1600 \times 850$ ($512$~spp, $148.8$~s, $103.4$~Mrays/s). Loading takes $2.59$~s and median two-level BVH build over $97.20$~M instanced triangles takes $1.39$~s ($40.28$ node visits and $10.45$ prim tests per ray). A solar point light and two overhead/horizon sky area lights illuminate flat Fresnel pool water and glass, ideal mirror chrome columns, bilinear stone textures, Halton AA with thin-lens focus, and alpha-masked trees.
   \item \textbf{Unit-Scene Validation (Figure~\ref{fig:basic_suite}).} Controlled scenes verify Fresnel reflection, refraction, and TIR (within $10^{-7}$ of reference), thin-lens bokeh, shutter motion blur with blurred shadows, perforated alpha shadows, and our procedural Roman travertine texture.
   \item \textbf{Numerical Verification.} Automated checks confirm $0/50{,}000$ hit mismatches against brute force, and confirm Russian roulette preserves mean luminance within $0.01\%$ (unbiased) with a $1.7\times$ speedup.
 \end{itemize}
 
 \section{Remaining Work and Schedule}
-The second half runs Member~A's sampling and acceleration track (A1--A5) and Member~B's materials, media, and showcase track (B1--B8) in parallel, paired with quantitative verification: SAH vs.\ median traversal speedups on identical rays, HDR importance-sampling and MIS linear-image RMSE curves against high-SPP references, multi-layer white-furnace energy conservation, and ratio-tracking transmittance convergence against analytical solutions (Table~\ref{tab:schedule}).
+In the second half, we will implement Track~B (B1--B5, Guancheng Du) and Track~C (C1--C8, Shuaize Liu) in parallel, paired with quantitative verification: SAH vs.\ median traversal speedups on identical rays, HDR importance-sampling and MIS linear-image RMSE curves against high-SPP references, multi-layer white-furnace energy conservation, and ratio-tracking transmittance convergence against analytical solutions (Table~\ref{tab:schedule}).
 
 \begin{table}[!htb]
   \centering
-  \caption{Full-term schedule (B01--B10 complete at midterm; optional A1--A5 by Member~A and B1--B8 by Member~B).}
+  \caption{Full-term schedule: completed basic core (A1--A10) and planned optional tracks B1--B5 (Du) and C1--C8 (Liu).}
   \label{tab:schedule}
   \vspace{-6pt}
   \scriptsize
@@ -128,10 +128,10 @@ The second half runs Member~A's sampling and acceleration track (A1--A5) and Mem
     \toprule
     \textbf{Period} & \textbf{Work and Deliverable} \\
     \midrule
-    Nov.~30--Dec.~2 & \textit{(Done)} Shared core (B01--B10): PBRT/PLY loader, median BVH, OpenMP path tracer (NEE, $\eta$-scaled RR), diffuse/mirror/dielectric BSDFs, mapped and procedural textures, point/area lights, AA, DoF, motion blur, alpha shadows; basic pavilion render (Fig.~\ref{fig:teaser}); midterm report. \\
-    Dec.~3--9 & \textbf{A:} 16-bin SAH BVH (A1) benchmarks; HDR sky importance sampling (A2). \textbf{B:} Principled BSDF (B1); pool-water normal mapping (B3). \\
-    Dec.~10--16 & \textbf{A:} Power-heuristic MIS (A3) with Veach RMSE; EWA mipmapping (A4). \textbf{B:} Multi-layer BSDF (B2) furnace check; height/bump mapping (B4). \\
-    Dec.~17--20 & \textbf{A:} Hero-wavelength dispersion (A5). \textbf{B:} Homogeneous (B5), inhomogeneous delta/ratio tracking (B6), and emissive volumes (B7); showcase renders (B8). \\
+    Nov.~30--Dec.~2 & \textit{(Done)} Basic core (A1--A10): PBRT/PLY loader, median BVH, OpenMP path tracer (NEE, $\eta$-scaled RR), diffuse/mirror/dielectric BSDFs, mapped and procedural textures, point/area lights, AA, DoF, motion blur, alpha shadows; basic pavilion render (Fig.~\ref{fig:teaser}); midterm report. \\
+    Dec.~3--9 & \textbf{B (Du):} 16-bin SAH BVH (B1) benchmarks; HDR sky importance sampling (B2). \textbf{C (Liu):} Principled BSDF (C1); pool-water normal mapping (C3). \\
+    Dec.~10--16 & \textbf{B (Du):} Power-heuristic MIS (B3) with Veach RMSE; EWA mipmapping (B4). \textbf{C (Liu):} Multi-layer BSDF (C2) furnace check; height/bump mapping (C4). \\
+    Dec.~17--20 & \textbf{B (Du):} Hero-wavelength dispersion (B5). \textbf{C (Liu):} Homogeneous (C5), inhomogeneous delta/ratio tracking (C6), and emissive volumes (C7); showcase renders (C8). \\
     Week~15 & Individual oral reports and Q\&A demonstrating live rendering, quantitative metrics, and personal contributions. \\
     Dec.~21--30 & Incorporate oral-report feedback, polish high-SPP showcase renders, and prepare the in-class spotlight demonstration. \\
     Dec.~31--Jan.~13 & Finalize reproducible scripts and metrics; submit code and independent final written reports by Jan.~13, 2027. \\
